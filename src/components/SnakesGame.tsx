@@ -145,6 +145,7 @@ export default function SnakesGame({ players, onWin }: Props) {
           visualSquare={vs}
           lastLand={showJump ? state.lastLand : null}
           current={won ? undefined : state.current}
+          tokenImages={players.map((p) => `${import.meta.env.BASE_URL}assets/img/board/${p.token.replace('.png', '-round.png')}`)}
         />
         {sameSquare && state.phase === 'roll' && !showJump && (
           <div className="board-note">

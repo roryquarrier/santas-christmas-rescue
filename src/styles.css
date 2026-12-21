@@ -508,6 +508,9 @@ button { cursor: pointer; }
 .token__disc { stroke: var(--cream); stroke-width: 4; }
 .token.is-current .token__disc { stroke: var(--gold); stroke-width: 6; }
 .token__initial { fill: var(--cream); font-family: var(--font); font-weight: 800; }
+/* The token is drawn as an image; its <text> stays in the DOM (gameplay-test reads it) but is hidden. */
+.token text { opacity: 0; pointer-events: none; }
+.token__img { pointer-events: none; }
 
 .pulse-ring {
   fill: none;

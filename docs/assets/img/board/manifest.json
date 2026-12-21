@@ -1,0 +1,94 @@
+{
+  "finish-sleigh": {
+    "file": "finish-sleigh.png",
+    "width": 388,
+    "height": 341,
+    "aspect": 1.1378,
+    "mode": "RGBA",
+    "cornerAlpha": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "opaqueFraction": 0.69
+  },
+  "ladder-segment": {
+    "file": "ladder-segment.png",
+    "width": 195,
+    "height": 512,
+    "aspect": 0.3809,
+    "mode": "RGBA",
+    "cornerAlpha": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "opaqueFraction": 0.425
+  },
+  "snake-head": {
+    "file": "snake-head.png",
+    "width": 418,
+    "height": 516,
+    "aspect": 0.8101,
+    "mode": "RGBA",
+    "cornerAlpha": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "opaqueFraction": 0.609
+  },
+  "snake-skin": {
+    "file": "snake-skin.png",
+    "width": 256,
+    "height": 256,
+    "aspect": 1.0,
+    "mode": "RGB"
+  },
+  "snake-tail": {
+    "file": "snake-tail.png",
+    "width": 194,
+    "height": 516,
+    "aspect": 0.376,
+    "mode": "RGBA",
+    "cornerAlpha": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "opaqueFraction": 0.479
+  },
+  "token-bear-round": {
+    "file": "token-bear-round.png",
+    "width": 256,
+    "height": 256,
+    "aspect": 1.0,
+    "mode": "RGBA",
+    "cornerAlpha": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "opaqueFraction": 0.791
+  },
+  "token-elf-round": {
+    "file": "token-elf-round.png",
+    "width": 256,
+    "height": 256,
+    "aspect": 1.0,
+    "mode": "RGBA",
+    "cornerAlpha": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "opaqueFraction": 0.791
+  },
+  "_model": "gpt-image-2.6-sunburst"
+}
