@@ -1,5 +1,6 @@
-import { useMemo } from 'react';
-import { img } from './Illo';
+import { useMemo, type ReactNode } from 'react';
+import { img, hideOnError } from './Illo';
+import { STEP_ORDER } from '../game/progress';
 
 /** The gift night. Month is 0-based: 11 = December. */
 const GIFT_NIGHT = new Date(2026, 11, 31);
@@ -7,65 +8,80 @@ const GIFT_NIGHT = new Date(2026, 11, 31);
 const JOURNEY_START = new Date(2026, 11, 1);
 const DAY = 86_400_000;
 
-/**
- * The route drawn on tracker-santa.png, as % of the image box:
- * North Pole (top-left) → over the hills → home (bottom-right).
- */
-const ROUTE: [number, number][] = [
-  [14, 22],
-  [34, 30],
-  [50, 48],
-  [68, 56],
-  [84, 74],
-];
-
-function pointAlong(t: number): [number, number] {
-  const segs = ROUTE.length - 1;
-  const pos = Math.min(segs, Math.max(0, t * segs));
-  const i = Math.min(segs - 1, Math.floor(pos));
-  const f = pos - i;
-  const [ax, ay] = ROUTE[i];
-  const [bx, by] = ROUTE[i + 1];
-  return [ax + (bx - ax) * f, ay + (by - ay) * f];
-}
+/** Where Santa is heading: the house at the right-hand end of the trail. */
+export const HOUSE_NAME = 'Stowe House';
 
 function startOfDay(d: Date) {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate());
 }
 
-export default function SantaTracker({ now = new Date() }: { now?: Date }) {
-  const { sleeps, x, y, t } = useMemo(() => {
-    const today = startOfDay(now);
-    const sleeps = Math.round((GIFT_NIGHT.getTime() - today.getTime()) / DAY);
-    const total = Math.round((GIFT_NIGHT.getTime() - JOURNEY_START.getTime()) / DAY);
-    const t = Math.min(1, Math.max(0, 1 - sleeps / total));
-    const [x, y] = pointAlong(t);
-    return { sleeps, x, y, t };
-  }, [now]);
+/** Whole sleeps from `now` until the gift night (negative once it has passed). */
+export function sleepsUntilGiftNight(now: Date = new Date()) {
+  return Math.round((GIFT_NIGHT.getTime() - startOfDay(now).getTime()) / DAY);
+}
 
-  const caption =
-    sleeps > 1
-      ? `${sleeps} sleeps until Santa reaches your house.`
-      : sleeps === 1
-        ? 'One more sleep until Santa reaches your house!'
-        : sleeps === 0
-          ? 'Tonight is the night. Santa is almost here!'
-          : 'Santa has been. Merry Christmas!';
+/** Days in the journey, 1 Dec → gift night. Kept for anyone wanting a date-based fraction. */
+export const JOURNEY_DAYS = Math.round((GIFT_NIGHT.getTime() - JOURNEY_START.getTime()) / DAY);
+
+function captionFor(sleeps: number) {
+  if (sleeps > 1) return `${sleeps} sleeps until Santa reaches ${HOUSE_NAME}!`;
+  if (sleeps === 1) return `One more sleep until Santa reaches ${HOUSE_NAME}!`;
+  if (sleeps === 0) return `Tonight is the night. Santa is almost at ${HOUSE_NAME}!`;
+  return `Santa has been to ${HOUSE_NAME}. Merry Christmas!`;
+}
+
+/**
+ * Santa's journey, drawn inside the Trail: North Pole stamp (left) → the step dots → the house
+ * (right), with the sleigh flying along the path. The sleigh's position follows the steps, not
+ * the date: t = furthest reachable step / (steps - 1), so a fresh player sees it at the North Pole
+ * and it hops forward each time a step is completed.
+ */
+export default function SantaTracker({
+  furthest,
+  arrived = false,
+  now,
+  children,
+}: {
+  /** Index into STEP_ORDER of the furthest step the player can reach. */
+  furthest: number;
+  /** The final step is done: park the sleigh at the house regardless of `furthest`. */
+  arrived?: boolean;
+  now?: Date;
+  /** The step dots (the Trail's <ol>). */
+  children: ReactNode;
+}) {
+  const last = STEP_ORDER.length - 1;
+  const t = arrived ? 1 : Math.min(1, Math.max(0, furthest / last));
+  const caption = useMemo(() => captionFor(sleepsUntilGiftNight(now)), [now]);
+  const hops = Math.round(t * last);
 
   return (
-    <figure className="tracker">
-      <div className="tracker__map" style={{ backgroundImage: `url(${img('tracker-santa.png')})` }}>
-        <span
-          className="tracker__marker"
-          style={{ ['--x' as string]: `${x}%`, ['--y' as string]: `${y}%` }}
-          role="img"
-          aria-label={`Santa is ${Math.round(t * 100)}% of the way to your house`}
-        />
+    <div className="journey" style={{ ['--t' as string]: t }}>
+      <div className="journey__row">
+        <span className="journey__end journey__end--pole" title="The North Pole">
+          <img src={img('hero-north-pole.png')} alt="" onError={hideOnError} />
+        </span>
+
+        <div className="journey__path">
+          {children}
+          <span
+            className="journey__sleigh"
+            role="img"
+            aria-label={
+              t >= 1
+                ? `Santa's sleigh has reached ${HOUSE_NAME}`
+                : `Santa's sleigh is ${hops} of ${last} hops from the North Pole to ${HOUSE_NAME}`
+            }
+          >
+            <img src={img('tracker-sleigh.png')} alt="" onError={hideOnError} />
+          </span>
+        </div>
+
+        <span className={`journey__end journey__end--house ${t >= 1 ? 'is-arrived' : ''}`} title={HOUSE_NAME}>
+          <img src={img('tracker-stowe-house.png')} alt={HOUSE_NAME} onError={hideOnError} />
+        </span>
       </div>
-      <figcaption className="tracker__caption">
-        <strong>Santa tracker</strong>
-        <span>{caption}</span>
-      </figcaption>
-    </figure>
+      <p className="journey__caption">{caption}</p>
+    </div>
   );
 }

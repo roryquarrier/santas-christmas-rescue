@@ -172,24 +172,127 @@ button { cursor: pointer; }
 .trail {
   position: relative;
   z-index: 2;
-  padding: 14px 0 10px;
+  padding: 8px 0 10px;
+  /* journey geometry: sleigh lane above the stamps, end-stamp widths, step-stamp size */
+  --lane: 36px;
+  --pole: 42px;
+  --house: 60px;
+  --stamp: 44px;
+  --line-y: calc(var(--lane) + var(--stamp) / 2);
 }
 .trail__list {
   position: relative;
+  z-index: 1;
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   margin: 0;
   padding: 0;
   list-style: none;
 }
-/* the dashed path the stamps sit on */
-.trail__list::before {
+
+/* ---------- Santa's journey: North Pole → step dots → Stowe House ---------- */
+.journey__row {
+  position: relative; /* containing block for the sleigh (the path wrapper stays static) */
+  display: grid;
+  grid-template-columns: var(--pole) minmax(0, 1fr) var(--house);
+  align-items: start;
+  column-gap: 2px;
+  padding-top: var(--lane);
+}
+/* the flight path: dashed line from the North Pole's centre to the house's centre */
+.journey__row::before,
+.journey__row::after {
   content: "";
   position: absolute;
-  left: 8%;
-  right: 8%;
-  top: 21px;
+  left: calc(var(--pole) / 2);
+  top: calc(var(--line-y) - 1.5px);
+  pointer-events: none;
+}
+.journey__row::before {
+  right: calc(var(--house) / 2);
   border-top: 3px dashed var(--navy-3);
+}
+/* the stretch already flown, in tinsel gold, ending under the sleigh */
+.journey__row::after {
+  width: calc((100% - var(--pole) / 2 - var(--house) / 2) * var(--t));
+  border-top: 3px dashed var(--gold);
+  filter: drop-shadow(0 0 3px var(--gold-glow));
+  transition: width 600ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.journey__path { min-width: 0; }
+
+.journey__end {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  justify-self: center;
+}
+.journey__end--pole {
+  width: var(--pole);
+  height: var(--pole);
+  margin-top: calc(var(--stamp) / 2 - var(--pole) / 2);
+  border-radius: 50%;
+  border: var(--edge) solid var(--cream);
+  background: var(--navy-2);
+  overflow: hidden;
+  box-shadow: 0 2px 0 var(--sky-shadow);
+}
+.journey__end--pole img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 40%;
+}
+.journey__end--house {
+  width: var(--house);
+  height: var(--house);
+  /* sits a touch above the line, its doorstep on the path */
+  margin-top: calc(var(--stamp) / 2 - var(--house) * 0.72);
+}
+.journey__end--house img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: 50% 100%;
+  filter: drop-shadow(0 2px 0 var(--sky-shadow));
+}
+.journey__end--house.is-arrived img {
+  filter: drop-shadow(0 2px 0 var(--sky-shadow)) drop-shadow(0 0 8px var(--gold-glow));
+}
+
+/* the sleigh: flies in the lane above the stamps, hops forward as steps complete */
+.journey__sleigh {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: calc(var(--pole) / 2 + (100% - var(--pole) / 2 - var(--house) / 2) * var(--t));
+  width: 58px;
+  height: calc(var(--lane) - 2px);
+  transform: translateX(-50%);
+  transition: left 600ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+.journey__sleigh img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: 50% 100%;
+  filter: drop-shadow(0 2px 0 var(--sky-shadow));
+  animation: sleigh-float 2.6s ease-in-out infinite;
+}
+@keyframes sleigh-float {
+  0%, 100% { transform: translateY(0) rotate(-2deg); }
+  50% { transform: translateY(-3px) rotate(1deg); }
+}
+.journey__caption {
+  margin: 6px 0 0;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--on-sky-soft);
 }
 .trail__item { display: flex; justify-content: center; min-width: 0; }
 .trail__dot {
@@ -209,8 +312,8 @@ button { cursor: pointer; }
 .trail__stamp {
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: var(--stamp);
+  height: var(--stamp);
   border-radius: 50%;
   background: var(--navy-2);
   border: var(--edge) solid var(--navy-3);
@@ -244,6 +347,15 @@ button { cursor: pointer; }
   .trail__dot:not(:disabled):hover { transform: translateY(-2px); }
 }
 .trail__dot:not(:disabled):active { transform: translateY(1px); }
+@media (max-width: 420px) {
+  .trail { --lane: 32px; --pole: 34px; --house: 50px; --stamp: 38px; }
+  .journey__row { column-gap: 0; }
+  .journey__sleigh { width: 50px; }
+  .trail__stamp { font-size: 15px; }
+  .trail__stamp img { width: 40px; height: 40px; }
+  .trail__dot.is-done .trail__stamp img { width: 34px; height: 34px; }
+  .trail__label { font-size: 12px; }
+}
 
 /* ---------- storybook page ---------- */
 .panel {
@@ -379,60 +491,6 @@ button { cursor: pointer; }
 }
 .names__field input:hover { border-color: var(--ink-soft); }
 .names__field input:focus-visible { border-color: var(--page-edge); }
-
-/* ---------- Santa tracker ---------- */
-.tracker {
-  margin: 0;
-  display: grid;
-  gap: 10px;
-}
-.tracker__map {
-  position: relative;
-  aspect-ratio: 16 / 9;
-  border-radius: var(--r-page);
-  border: var(--edge) solid var(--navy-3);
-  background-color: var(--navy-2);
-  background-size: cover;
-  background-position: center;
-}
-.tracker__marker {
-  position: absolute;
-  left: var(--x);
-  top: var(--y);
-  width: 30px;
-  height: 30px;
-  transform: translate(-50%, -50%);
-}
-.tracker__marker::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: var(--gold);
-  clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
-}
-.tracker__marker::after {
-  content: "";
-  position: absolute;
-  inset: -10px;
-  border-radius: 50%;
-  background: var(--gold-glow);
-  z-index: -1;
-  animation: halo 2.2s ease-out infinite;
-}
-@keyframes halo {
-  from { transform: scale(0.5); opacity: 1; }
-  to { transform: scale(1.4); opacity: 0; }
-}
-.tracker__caption {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 0 4px;
-  color: var(--on-sky-soft);
-  font-size: var(--fs-label);
-}
-.tracker__caption strong { color: var(--on-sky); font-size: var(--fs-body); font-weight: 800; }
-.tracker__caption span { font-size: 16px; }
 
 /* ---------- game ---------- */
 .game { display: flex; flex-direction: column; gap: 12px; }
@@ -886,5 +944,6 @@ button { cursor: pointer; }
   .flake { display: none; }
   .burst, .ladder__shine { display: none; }
   .snake__head, .twinkle, .token__bob { animation: none !important; }
-  .tracker__marker::after { opacity: 0.6; transform: none; }
+  .journey__sleigh img { animation: none !important; }
+  .journey__sleigh, .journey__row::after { transition: none !important; }
 }

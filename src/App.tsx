@@ -210,6 +210,7 @@ function Trail({
 }) {
   return (
     <nav className="trail" aria-label="Adventure trail">
+      <SantaTracker furthest={furthest} arrived={done.includes('santa-call')}>
       <ol className="trail__list">
         {STEP_ORDER.map((s, i) => {
           const isDone = done.includes(s);
@@ -237,6 +238,7 @@ function Trail({
           );
         })}
       </ol>
+      </SantaTracker>
     </nav>
   );
 }
@@ -277,8 +279,6 @@ function Intro({ kids, onStart }: { kids: [string, string]; onStart: (a: string,
           Let's save Christmas
         </button>
       </div>
-
-      <SantaTracker />
     </section>
   );
 }

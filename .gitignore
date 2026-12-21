@@ -4,3 +4,4 @@ tsconfig.tsbuildinfo
 .DS_Store
 *.local
 .vite
+scripts/_tracker_raw/
