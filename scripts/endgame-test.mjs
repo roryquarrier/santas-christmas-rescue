@@ -1,5 +1,6 @@
-// Endgame test: force dice via Math.random override so a player reaches 100
-// through a bounce, and verify the win → elf-video transition fires exactly once.
+// Endgame test: force dice via Math.random override so a player rolls PAST 100
+// (97 + 6), verify they land on 100 and win immediately (no bounce-back),
+// and that the win → elf-video transition fires.
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 
@@ -52,8 +53,8 @@ try {
     return { who, before, after };
   };
 
-  // Plan: get Clemmy to 98 exactly, then roll 6 → bounce: 98+6=104 → 100-4 = 96.
-  // From Start: Clemmy rolls 1 → ladder to 38. Then rolls to reach 98.
+  // Plan: get Clemmy to 97, then roll 6 → 103 ≥ 100 → lands on 100 and wins (no bounce-back).
+  // From Start: Clemmy rolls 1 → ladder to 38. Then rolls to reach 97.
   // 38 + 5 = 43, +6 = 49 (snake 49→11!) avoid. Use: 38 →(2)40 →(3)43 →(4)47 (snake 47→26!) avoid.
   // Safer path from 38: +2=40, +2=42, +2=44, +2=46, +2=48, +2=50, +3=53, +5=58, +5=63, +5=68, +5=73, +5=78, +5=83, +5=88, +5=93 (snake 93→73!) avoid.
   // Use: ...88, +3=91, +4=95 (snake 95→75) avoid. 88 → +2=90, +4=94, +4=98. Good.
@@ -61,30 +62,26 @@ try {
   // Teddy: just roll 1s (Start→1→ladder 38! → 39 → 40 ...). Fine, he'll trail.
   for (let i = 0; i < clemmyPath.length; i++) {
     await playTurn(clemmyPath[i]);  // Clemmy
-    if (i < clemmyPath.length - 1) await playTurn(1); // Teddy (skip last so Clemmy bounces next)
+    await playTurn(1); // Teddy, so it's Clemmy's turn again
   }
   log('Clemmy should be at 97 now:', await chipSq(), '| current:', await curName());
 
-  // Teddy moves (roll 1) so it's Clemmy's turn again
-  await playTurn(1);
-
-  // Bounce test: Clemmy at 97 rolls 6 → 103 → bounce back to 97 (no move)
-  const [beforeB] = (await chipSq()).split(',').map(Number);
-  const b = await playTurn(6);
+  // Overshoot test: Clemmy at 97 rolls 6 → 103 ≥ 100 → lands on 100 and wins immediately (no bounce-back).
+  const [beforeW] = (await chipSq()).split(',').map(Number);
+  const whoW = await curName();
+  if (beforeW !== 97) fails.push(`overshoot precondition: Clemmy not at 97 (at ${beforeW})`);
+  if (whoW !== 'Clemmy') fails.push(`overshoot precondition: expected Clemmy's turn, got ${whoW}`);
+  log('Win attempt: Clemmy at', beforeW, 'rolls 6 (97 + 6 = 103 ≥ 100)');
+  await playTurn(6);
   const [cAfter] = (await chipSq()).split(',').map(Number);
-  if (beforeB !== 97) fails.push(`bounce precondition: Clemmy not at 97 (at ${beforeB})`);
-  if (cAfter !== 97) fails.push(`bounce: expected Clemmy back at 97, got ${cAfter}`);
-  log('BOUNCE OK' + (cAfter === 97 && beforeB === 97 ? '' : ' FAIL'), `— ${beforeB} + 6 = 103 → ${cAfter}`);
+  const bannerShown = await evalJs(`!!document.querySelector('.win-banner')`);
+  const winText = await evalJs(`document.querySelector('.win-banner strong')?.textContent ?? ''`);
+  if (cAfter !== 100) fails.push(`overshoot: expected Clemmy on 100, got ${cAfter} (bounced?)`);
+  if (!bannerShown) fails.push('overshoot: win banner not shown after rolling past 100');
+  if (!/Clemmy/.test(winText)) fails.push(`overshoot: win banner should name Clemmy, got "${winText}"`);
+  log((cAfter === 100 && bannerShown ? 'OVERSHOOT WIN OK' : 'OVERSHOOT WIN FAIL'), `— ${beforeW} + 6 = 103 → ${cAfter} | banner: "${winText}"`);
 
-  // Teddy moves (roll 1)
-  await playTurn(1);
-
-  // Win test: Clemmy at 97 rolls 3 → 100 → win → elf-video after ~2.3s
-  log('Win attempt: Clemmy at', (await chipSq()).split(',')[0], 'rolls 3');
-  await evalJs(`window.__q = [3]`);
-  await evalJs(`document.querySelector('.btn--roll').click()`);
-  await sleep(500);
-  // count how many times onWin fires: watch for .gate (elf video) appearing, and poll the step in localStorage
+  // watch for .gate (elf video) appearing, and poll the step in localStorage
   let gateSeen = 0, lastStep = '';
   for (let w = 0; w < 60; w++) {
     await sleep(250);

@@ -503,7 +503,114 @@ button { cursor: pointer; }
 .board-svg { display: block; width: 100%; height: auto; }
 .board-svg__base { fill: transparent; }
 
-.token { transition: transform 220ms cubic-bezier(0.3, 1.4, 0.5, 1); }
+/* ---------- board motion ----------
+   Positions live on .token (CSS translate in viewBox units). A step slides it across in
+   one hop's time while .token__hop (WAAPI, see Board.tsx) lifts and squashes on top. */
+.token { transition: transform 180ms cubic-bezier(0.45, 0, 0.55, 1); }
+.token.is-jumping { transition: none; }
+.token__hop { transform-origin: 0 0; }
+.token__ground {
+  fill: rgb(11 29 58 / 0.28);
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.token.is-current .token__bob { animation: token-bob 1.6s ease-in-out infinite; }
+@keyframes token-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+
+/* Snake heads sway briefly every few seconds; still the rest of the time. */
+.snake__head {
+  transform-origin: 0 0;
+  animation: head-sway 5.5s ease-in-out infinite;
+}
+@keyframes head-sway {
+  0%, 26%, 100% { transform: rotate(0deg); }
+  7% { transform: rotate(5deg); }
+  15% { transform: rotate(-4deg); }
+  21% { transform: rotate(2deg); }
+}
+.snake.is-active {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: snake-shudder 520ms ease-in-out;
+}
+.snake.is-active .snake__head { animation: head-shake 170ms ease-in-out 3; }
+@keyframes snake-shudder {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  20% { transform: rotate(1.6deg) scale(1.015); }
+  40% { transform: rotate(-1.4deg) scale(1.015); }
+  60% { transform: rotate(1deg); }
+  80% { transform: rotate(-0.6deg); }
+}
+@keyframes head-shake {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(12deg); }
+  75% { transform: rotate(-12deg); }
+}
+
+.ladder__glow {
+  fill: var(--gold);
+  animation: ladder-glow 560ms ease-in-out 2 alternate both;
+}
+@keyframes ladder-glow {
+  from { opacity: 0.15; }
+  to { opacity: 0.6; }
+}
+.ladder__shine {
+  fill: #fff;
+  opacity: 0;
+  animation: ladder-shine 550ms cubic-bezier(0.65, 0, 0.35, 1) both;
+}
+@keyframes ladder-shine {
+  0% { transform: translateX(0); opacity: 0; }
+  15%, 80% { opacity: 0.7; }
+  100% { transform: translateX(var(--run)); opacity: 0; }
+}
+
+/* Sleigh on 100 twinkles. */
+.twinkle {
+  fill: #fff6cf;
+  stroke: var(--gold-dark);
+  stroke-width: 0.6;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: twinkle 2.6s ease-in-out infinite;
+}
+@keyframes twinkle {
+  0%, 60%, 100% { opacity: 0.25; scale: 0.6; }
+  30% { opacity: 1; scale: 1.15; }
+}
+
+/* Idle life pauses while a token is on the move, so the motion that matters gets every frame. */
+.board-svg.is-busy .snake__head,
+.board-svg.is-busy .twinkle { animation-play-state: paused; }
+
+.burst { pointer-events: none; }
+.burst__p {
+  transform-origin: 0 0;
+  animation: burst-fly 640ms cubic-bezier(0.15, 0.8, 0.3, 1) both;
+}
+.burst--gold .burst__p { stroke: var(--gold-dark); stroke-width: 0.6; }
+.burst--win .burst__p { animation-duration: 1.2s; }
+@keyframes burst-fly {
+  0% { transform: translate(0, 0) scale(0.2) rotate(0deg); opacity: 1; }
+  70% { opacity: 1; }
+  100% { transform: translate(var(--dx), var(--dy)) scale(1) rotate(var(--rot)); opacity: 0; }
+}
+.burst__ring {
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 5;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: burst-ring 700ms ease-out both;
+}
+@keyframes burst-ring {
+  from { transform: scale(0.4); opacity: 1; }
+  to { transform: scale(2.6); opacity: 0; }
+}
 .token__shadow { fill: var(--ink-shadow); }
 .token__disc { stroke: var(--cream); stroke-width: 4; }
 .token.is-current .token__disc { stroke: var(--gold); stroke-width: 6; }
@@ -777,5 +884,7 @@ button { cursor: pointer; }
     transition-duration: 0.01ms !important;
   }
   .flake { display: none; }
+  .burst, .ladder__shine { display: none; }
+  .snake__head, .twinkle, .token__bob { animation: none !important; }
   .tracker__marker::after { opacity: 0.6; transform: none; }
 }

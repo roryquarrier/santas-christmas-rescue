@@ -75,11 +75,12 @@ export interface LandResult {
   won: boolean;
 }
 
-/** Resolve a landing: apply snake/ladder, detect the win (exact or overshoot → bounce). */
+/**
+ * Resolve a landing: apply snake/ladder, detect the win.
+ * No bounce-back: any roll that reaches or passes 100 lands on 100 and wins.
+ */
 export function resolveLanding(start: number, roll: number, board: BoardDefinition): LandResult {
-  const target = start + roll;
-  // Bounce rule: overshooting 100 sends you back the extra squares.
-  const landed = target > BOARD_SIZE ? BOARD_SIZE - (target - BOARD_SIZE) : target;
+  const landed = Math.min(start + roll, BOARD_SIZE);
   const ladder = board.ladders.find((l) => l.from === landed);
   if (ladder) {
     return { final: ladder.to, jump: 'ladder', jumpTo: ladder.to, won: ladder.to === BOARD_SIZE };

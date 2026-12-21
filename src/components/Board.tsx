@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
   CHRISTMAS_BOARD,
   GRID,
@@ -20,8 +20,19 @@ const HEAD_ASPECT = 0.8101;
 const TAIL_ASPECT = 0.376;
 const SLEIGH_ASPECT = 1.1378;
 
+/** Motion timings (ms). SnakesGame paces its timers from these. */
+export const HOP_MS = 180;
+export const JUMP_LEAD_MS = 120; // ladder shimmers / snake wiggles before the token sets off
+export const JUMP_TRAVEL_MS = 550;
+
+type Pt = { x: number; y: number };
+type Css = CSSProperties & Record<`--${string}`, string>;
+
+const reducedMotion = () =>
+  typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
 /** Centre of a square in viewBox units (row 0 = bottom, so y is flipped). */
-function centre(square: number, cell: number) {
+function centre(square: number, cell: number): Pt {
   const { row, col } = squareToCoords(square);
   return { x: (col + 0.5) * cell, y: (GRID - 1 - row + 0.5) * cell };
 }
@@ -31,52 +42,14 @@ function alignDown(tx: number, ty: number) {
   return (Math.atan2(-tx, ty) * 180) / Math.PI;
 }
 
-/**
- * Candy-cane ladder: the illustrated segment tiled end to end along the local x axis.
- * Segments are uniformly scaled so a whole number of them fills the length exactly.
- */
-function Ladder({ from, to, cell }: { from: number; to: number; cell: number }) {
-  const a = centre(from, cell);
-  const b = centre(to, cell);
-  const len = Math.hypot(b.x - a.x, b.y - a.y);
-  const angle = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
-
-  const baseW = cell * 0.5;
-  const segLen = baseW / LADDER_ASPECT; // natural segment length at baseW
-  const k = Math.max(1, Math.round(len / segLen));
-  const h = len / k; // each segment's length along the ladder
-  const w = baseW * (h / segLen); // uniform scale keeps the art's proportions
-
-  return (
-    <g
-      transform={`translate(${a.x} ${a.y}) rotate(${angle})`}
-      className="ladder"
-      data-from={from}
-      data-to={to}
-    >
-      <rect x={0} y={-w / 2 + 3} width={len} height={w} rx={w / 3} fill="#000" opacity={0.14} />
-      {Array.from({ length: k }, (_, i) => (
-        <g key={i} transform={`translate(${i * h} 0) rotate(-90)`}>
-          {/* rotate(-90) maps image (x, y) → local (y, -x): image height runs along the ladder */}
-          <image
-            href={art('ladder-segment')}
-            x={-w / 2}
-            y={0}
-            width={w}
-            height={h}
-            preserveAspectRatio="none"
-          />
-        </g>
-      ))}
-    </g>
-  );
+/** Four-point twinkle star centred on 0,0. */
+function starPath(s: number) {
+  const k = s * 0.28;
+  return `M0 ${-s} Q${k} ${-k} ${s} 0 Q${k} ${k} 0 ${s} Q${-k} ${k} ${-s} 0 Q${-k} ${-k} 0 ${-s} Z`;
 }
 
-/**
- * Christmas snake: an S-curved body stroked with the shared #snakeSkin pattern,
- * an illustrated head (Santa hat) at the top square and a tail ending at the bottom square.
- */
-function Snake({ from, to, cell }: { from: number; to: number; cell: number }) {
+/** Shared snake geometry: the drawn body curve is the exact path a sliding token follows. */
+function snakeGeom(from: number, to: number, cell: number) {
   const a = centre(from, cell);
   const b = centre(to, cell);
   const dx = b.x - a.x;
@@ -97,6 +70,94 @@ function Snake({ from, to, cell }: { from: number; to: number; cell: number }) {
   const ty = b.y - c2.y;
   const tl = Math.hypot(tx, ty) || 1;
   const end = { x: b.x - (tx / tl) * tailH * 0.88, y: b.y - (ty / tl) * tailH * 0.88 };
+  return { a, b, c1, c2, end, bodyW, tailW, tailH };
+}
+
+/** Point along a snake: the body's cubic Bézier (head → body end), then down the tail to the square. */
+function snakePoint(g: ReturnType<typeof snakeGeom>, t: number): Pt {
+  const SPLIT = 0.88;
+  if (t >= SPLIT) {
+    const u = (t - SPLIT) / (1 - SPLIT);
+    return { x: g.end.x + (g.b.x - g.end.x) * u, y: g.end.y + (g.b.y - g.end.y) * u };
+  }
+  const u = t / SPLIT;
+  const v = 1 - u;
+  const w0 = v * v * v;
+  const w1 = 3 * v * v * u;
+  const w2 = 3 * v * u * u;
+  const w3 = u * u * u;
+  return {
+    x: w0 * g.a.x + w1 * g.c1.x + w2 * g.c2.x + w3 * g.end.x,
+    y: w0 * g.a.y + w1 * g.c1.y + w2 * g.c2.y + w3 * g.end.y,
+  };
+}
+
+const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+const easeInOutSine = (t: number) => -(Math.cos(Math.PI * t) - 1) / 2;
+
+/**
+ * Candy-cane ladder: the illustrated segment tiled end to end along the local x axis.
+ * Segments are uniformly scaled so a whole number of them fills the length exactly.
+ * When `active`, a golden halo glows behind it and a shine runs from foot to top.
+ */
+function Ladder({ from, to, cell, active }: { from: number; to: number; cell: number; active: boolean }) {
+  const a = centre(from, cell);
+  const b = centre(to, cell);
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  const angle = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+
+  const baseW = cell * 0.5;
+  const segLen = baseW / LADDER_ASPECT; // natural segment length at baseW
+  const k = Math.max(1, Math.round(len / segLen));
+  const h = len / k; // each segment's length along the ladder
+  const w = baseW * (h / segLen); // uniform scale keeps the art's proportions
+
+  return (
+    <g
+      transform={`translate(${a.x} ${a.y}) rotate(${angle})`}
+      className={`ladder${active ? ' is-active' : ''}`}
+      data-from={from}
+      data-to={to}
+    >
+      <rect x={0} y={-w / 2 + 3} width={len} height={w} rx={w / 3} fill="#000" opacity={0.14} />
+      {active && (
+        <rect className="ladder__glow" x={-w * 0.35} y={-w * 0.8} width={len + w * 0.7} height={w * 1.6} rx={w * 0.8} />
+      )}
+      {Array.from({ length: k }, (_, i) => (
+        <g key={i} transform={`translate(${i * h} 0) rotate(-90)`}>
+          {/* rotate(-90) maps image (x, y) → local (y, -x): image height runs along the ladder */}
+          <image
+            href={art('ladder-segment')}
+            x={-w / 2}
+            y={0}
+            width={w}
+            height={h}
+            preserveAspectRatio="none"
+          />
+        </g>
+      ))}
+      {active && (
+        <rect
+          className="ladder__shine"
+          x={-w * 0.7}
+          y={-w / 2}
+          width={w * 0.7}
+          height={w}
+          rx={w * 0.35}
+          style={{ '--run': `${len + w * 0.7}px`, animationDelay: `${JUMP_LEAD_MS}ms` } as Css}
+        />
+      )}
+    </g>
+  );
+}
+
+/**
+ * Christmas snake: an S-curved body stroked with the shared #snakeSkin pattern,
+ * an illustrated head (Santa hat) at the top square and a tail ending at the bottom square.
+ * The head sways now and then; when `active` the whole snake shudders.
+ */
+function Snake({ from, to, cell, active }: { from: number; to: number; cell: number; active: boolean }) {
+  const { a, c1, c2, end, bodyW, tailW, tailH } = snakeGeom(from, to, cell);
   const d = `M ${a.x} ${a.y} C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${end.x} ${end.y}`;
   const tailRot = alignDown(end.x - c2.x, end.y - c2.y);
 
@@ -106,7 +167,7 @@ function Snake({ from, to, cell }: { from: number; to: number; cell: number }) {
   const headRot = alignDown(c1.x - a.x, c1.y - a.y);
 
   return (
-    <g className="snake" data-from={from} data-to={to}>
+    <g className={`snake${active ? ' is-active' : ''}`} data-from={from} data-to={to}>
       <path d={d} fill="none" stroke="#000" strokeOpacity={0.18} strokeWidth={bodyW * 1.2} strokeLinecap="round" transform="translate(3 4)" />
       <path d={d} fill="none" stroke="#1b4d2a" strokeWidth={bodyW * 1.25} strokeLinecap="round" />
       <path d={d} fill="none" stroke="url(#snakeSkin)" strokeWidth={bodyW} strokeLinecap="round" />
@@ -114,7 +175,10 @@ function Snake({ from, to, cell }: { from: number; to: number; cell: number }) {
         <image href={art('snake-tail')} x={-tailW / 2} y={-tailH * 0.08} width={tailW} height={tailH} preserveAspectRatio="none" />
       </g>
       <g transform={`translate(${a.x} ${a.y}) rotate(${headRot})`}>
-        <image href={art('snake-head')} x={-headW / 2} y={-headH * 0.62} width={headW} height={headH} preserveAspectRatio="none" />
+        {/* sway pivots on the neck (local 0,0); small stagger keeps snakes from moving in lockstep */}
+        <g className="snake__head" style={{ animationDelay: `${(from % 4) * 0.12}s` }}>
+          <image href={art('snake-head')} x={-headW / 2} y={-headH * 0.62} width={headW} height={headH} preserveAspectRatio="none" />
+        </g>
       </g>
     </g>
   );
@@ -142,16 +206,219 @@ function SquareCell({ n, cell }: { n: number; cell: number }) {
         <text x={x + cell / 2} y={y + cell * 0.72} fontSize={cell * 0.3} textAnchor="middle">🏠</text>
       )}
       {n === 100 && (
-        <image
-          href={art('finish-sleigh')}
-          x={x + (cell - sleighW) / 2}
-          y={y + cell * 0.95 - sleighH}
-          width={sleighW}
-          height={sleighH}
-        />
+        <>
+          <image
+            href={art('finish-sleigh')}
+            x={x + (cell - sleighW) / 2}
+            y={y + cell * 0.95 - sleighH}
+            width={sleighW}
+            height={sleighH}
+          />
+          {[
+            { dx: 0.78, dy: 0.2, s: 0.07, delay: 0 },
+            { dx: 0.9, dy: 0.46, s: 0.05, delay: 0.9 },
+            { dx: 0.5, dy: 0.12, s: 0.045, delay: 1.7 },
+          ].map((t, i) => (
+            <g key={i} transform={`translate(${x + cell * t.dx} ${y + cell * t.dy})`}>
+              <path className="twinkle" d={starPath(cell * t.s)} style={{ animationDelay: `${t.delay}s` }} />
+            </g>
+          ))}
+        </>
       )}
     </g>
   );
+}
+
+/** A jump in progress: which token, and the ladder/snake it travels along. */
+export interface JumpAnim {
+  player: 0 | 1;
+  from: number;
+  to: number;
+  kind: 'ladder' | 'snake';
+}
+
+interface TokenProps {
+  idx: number;
+  colour: string;
+  image: string;
+  emoji: string;
+  x: number;
+  y: number;
+  r: number;
+  cell: number;
+  square: number;
+  bob: boolean;
+  jump: JumpAnim | null;
+  onArrive: (kind: 'ladder' | 'snake', at: Pt) => void;
+}
+
+/**
+ * A player token. Square-to-square steps hop on a parabolic arc (CSS slide + WAAPI lift
+ * with squash & stretch); ladder/snake jumps are driven frame-by-frame along the real path.
+ */
+function Token({ idx, colour, image, emoji, x, y, r, cell, square, bob, jump, onArrive }: TokenProps) {
+  const outer = useRef<SVGGElement>(null);
+  const hop = useRef<SVGGElement>(null);
+  const shadow = useRef<SVGEllipseElement>(null);
+  const prevSq = useRef(square);
+  const arrive = useRef(onArrive);
+  arrive.current = onArrive;
+
+  /** Scale about the token's base (0, r) and lift it by `lift`. */
+  const pose = (lift: number, sx: number, sy: number, rot = 0) =>
+    `translate(0px, ${r - lift}px) rotate(${rot}deg) scale(${sx}, ${sy}) translate(0px, ${-r}px)`;
+
+  // One hop per single-square step.
+  useEffect(() => {
+    const prev = prevSq.current;
+    prevSq.current = square;
+    if (Math.abs(square - prev) !== 1 || reducedMotion()) return;
+    const lift = cell * 0.34;
+    hop.current?.animate(
+      [
+        { transform: pose(0, 1, 1), easing: 'cubic-bezier(0.25, 0.7, 0.45, 1)' },
+        { transform: pose(lift, 0.93, 1.09), offset: 0.48, easing: 'cubic-bezier(0.55, 0, 0.8, 0.4)' },
+        { transform: pose(0, 1.14, 0.84), offset: 0.82 },
+        { transform: pose(0, 1, 1) },
+      ],
+      { duration: HOP_MS },
+    );
+    shadow.current?.animate(
+      [
+        { transform: 'scale(1)', opacity: 1 },
+        { transform: 'scale(0.65)', opacity: 0.5, offset: 0.48 },
+        { transform: 'scale(1)', opacity: 1 },
+      ],
+      { duration: HOP_MS, easing: 'ease-in-out' },
+    );
+  }, [square]);
+
+  // Ladder climb / snake slide along the drawn path.
+  const jumpKey = jump ? `${jump.kind}:${jump.from}:${jump.to}` : '';
+  useEffect(() => {
+    if (!jump) return;
+    const el = outer.current;
+    if (!el) return;
+    const { kind } = jump;
+    let point: (t: number) => Pt;
+    if (kind === 'ladder') {
+      const a = centre(jump.from, cell);
+      const b = centre(jump.to, cell);
+      point = (t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+    } else {
+      const g = snakeGeom(jump.from, jump.to, cell);
+      point = (t) => snakePoint(g, t);
+    }
+    const ease = kind === 'ladder' ? easeInOutCubic : easeInOutSine;
+    const place = (p: Pt) => (el.style.transform = `translate(${p.x}px, ${p.y}px)`);
+
+    const finish = () => {
+      const p = point(1);
+      place(p);
+      arrive.current(kind, p);
+      if (reducedMotion() || !hop.current) return;
+      if (kind === 'snake') {
+        // dizzy wobble at the bottom
+        hop.current.animate(
+          [
+            { transform: pose(0, 1, 1, 0) },
+            { transform: pose(0, 1.06, 0.92, -14) },
+            { transform: pose(0, 1, 1, 10) },
+            { transform: pose(0, 1, 1, -6) },
+            { transform: pose(0, 1, 1, 3) },
+            { transform: pose(0, 1, 1, 0) },
+          ],
+          { duration: 420, easing: 'ease-out' },
+        );
+      } else {
+        // proud little pop at the top
+        hop.current.animate(
+          [
+            { transform: pose(0, 1, 1) },
+            { transform: pose(cell * 0.12, 1.12, 1.12) },
+            { transform: pose(0, 1, 1) },
+          ],
+          { duration: 260, easing: 'ease-out' },
+        );
+      }
+    };
+
+    if (reducedMotion()) {
+      finish();
+      return;
+    }
+
+    // Lean into the travel: stretch up the ladder, tilt down the snake.
+    hop.current?.animate(
+      kind === 'ladder'
+        ? [{ transform: pose(0, 1, 1) }, { transform: pose(0, 0.94, 1.08) }, { transform: pose(0, 1, 1) }]
+        : [{ transform: pose(0, 1, 1, 0) }, { transform: pose(0, 1.05, 0.95, -8) }, { transform: pose(0, 1, 1, 0) }],
+      { duration: JUMP_TRAVEL_MS, delay: JUMP_LEAD_MS, easing: 'ease-in-out' },
+    );
+
+    let raf = 0;
+    const t0 = performance.now() + JUMP_LEAD_MS;
+    const frame = (now: number) => {
+      const t = Math.min(1, Math.max(0, (now - t0) / JUMP_TRAVEL_MS));
+      if (t >= 1) {
+        finish();
+        return;
+      }
+      place(point(ease(t)));
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }, [jumpKey, cell]);
+
+  return (
+    <g
+      ref={outer}
+      className={`token${bob ? ' is-current' : ''}${jump ? ' is-jumping' : ''}`}
+      data-player={idx}
+      style={{ transform: `translate(${x}px, ${y}px)` }}
+    >
+      <ellipse ref={shadow} className="token__ground" cx={0} cy={r * 0.92} rx={r * 0.9} ry={r * 0.28} />
+      <g className="token__bob">
+        <g ref={hop} className="token__hop">
+          <circle r={r + cell * 0.03} fill={colour} stroke="#fff" strokeWidth={cell * 0.04} />
+          <image className="token__img" href={image} x={-r} y={-r} width={r * 2} height={r * 2} />
+          <text x={0} y={cell * 0.15} fontSize={cell * 0.44} textAnchor="middle">{emoji}</text>
+        </g>
+      </g>
+    </g>
+  );
+}
+
+type BurstKind = 'gold' | 'win';
+interface Burst { id: number; kind: BurstKind; at: Pt }
+
+const GOLD_COLOURS = ['#ffd166', '#fff3c4', '#e0a82e'];
+const WIN_COLOURS = ['#ffd166', '#e63946', '#2a9d3f', '#1d6fb8', '#ffffff'];
+
+/** Deterministic particle layout for a burst kind. */
+function useParticles(cell: number) {
+  return useMemo(() => {
+    const make = (n: number, dist: number, size: number, colours: string[], spin: number, confetti: boolean) =>
+      Array.from({ length: n }, (_, i) => {
+        const ang = (i / n) * Math.PI * 2 + (i % 2 ? 0.25 : 0);
+        const d = dist * (i % 3 === 0 ? 1 : i % 3 === 1 ? 0.75 : 0.9);
+        return {
+          d: confetti && i % 2 ? `M${-size * 0.45} ${-size * 0.25}h${size * 0.9}v${size * 0.5}h${-size * 0.9}Z` : starPath(size),
+          fill: colours[i % colours.length],
+          style: {
+            '--dx': `${Math.cos(ang) * d}px`,
+            '--dy': `${Math.sin(ang) * d}px`,
+            '--rot': `${(i % 2 ? -1 : 1) * spin}deg`,
+            animationDelay: `${(i % 4) * 25}ms`,
+          } as Css,
+        };
+      });
+    return {
+      gold: make(10, cell * 0.85, cell * 0.12, GOLD_COLOURS, 120, false),
+      win: make(22, cell * 1.6, cell * 0.14, WIN_COLOURS, 300, true),
+    };
+  }, [cell]);
 }
 
 export interface BoardProps {
@@ -160,20 +427,65 @@ export interface BoardProps {
   visualSquare: { player: 0 | 1; square: number } | null;
   /** Last land, for highlighting the jump. */
   lastLand: LandResult | null;
+  /** Ladder climb / snake slide to animate. */
+  jump?: JumpAnim | null;
+  /** A player just reached 100 — festive burst. */
+  celebrate?: boolean;
   current?: 0 | 1;
   cell?: number;
   /** Round token art per player (already BASE_URL-prefixed). */
   tokenImages?: string[];
 }
 
-export default function Board({ players, visualSquare, lastLand, cell = 60, tokenImages }: BoardProps) {
+export default function Board({
+  players,
+  visualSquare,
+  lastLand,
+  jump = null,
+  celebrate = false,
+  current,
+  cell = 60,
+  tokenImages,
+}: BoardProps) {
   const size = GRID * cell;
   const [tick, setTick] = useState(0);
+  const [bursts, setBursts] = useState<Burst[]>([]);
+  const burstId = useRef(0);
+  const burstTimers = useRef<number[]>([]);
+  const particles = useParticles(cell);
 
   // Gentle pulse on the jump highlight, CSS-driven; this just forces re-render on land.
   useEffect(() => {
     if (lastLand) setTick((t) => t + 1);
   }, [lastLand]);
+
+  useEffect(() => () => burstTimers.current.forEach((t) => window.clearTimeout(t)), []);
+
+  const addBurst = useCallback((kind: BurstKind, at: Pt) => {
+    if (reducedMotion()) return;
+    const id = ++burstId.current;
+    setBursts((b) => [...b, { id, kind, at }]);
+    burstTimers.current.push(
+      window.setTimeout(() => setBursts((b) => b.filter((x) => x.id !== id)), kind === 'win' ? 1500 : 900),
+    );
+  }, []);
+
+  const onArrive = useCallback(
+    (kind: 'ladder' | 'snake', at: Pt) => {
+      if (kind === 'ladder') addBurst('gold', at);
+    },
+    [addBurst],
+  );
+
+  // Win burst once the token is on 100 (after the climb if it came by ladder).
+  const jumpRef = useRef(jump);
+  jumpRef.current = jump;
+  useEffect(() => {
+    if (!celebrate) return;
+    const delay = jumpRef.current ? JUMP_LEAD_MS + JUMP_TRAVEL_MS + 60 : HOP_MS;
+    const t = window.setTimeout(() => addBurst('win', centre(100, cell)), delay);
+    return () => window.clearTimeout(t);
+  }, [celebrate, addBurst, cell]);
 
   const tokenSquare = (idx: 0 | 1) => {
     if (visualSquare && visualSquare.player === idx) return visualSquare.square;
@@ -191,10 +503,12 @@ export default function Board({ players, visualSquare, lastLand, cell = 60, toke
     ? lastLand.jump === 'ladder' ? lastLand.final : lastLand.jumpTo ?? lastLand.final
     : 0;
 
+  const busy = !!visualSquare;
+
   return (
     <svg
       viewBox={`0 0 ${size} ${size}`}
-      className="board-svg"
+      className={`board-svg${busy ? ' is-busy' : ''}`}
       role="img"
       aria-label="Christmas snakes and ladders board, 100 squares"
     >
@@ -204,9 +518,6 @@ export default function Board({ players, visualSquare, lastLand, cell = 60, toke
           <rect width={cell * 0.6} height={cell * 0.6} fill="#2a9d3f" />
           <image href={art('snake-skin')} width={cell * 0.6} height={cell * 0.6} preserveAspectRatio="none" />
         </pattern>
-        <filter id="tokenShadow" x="-50%" y="-50%" width="200%" height="200%">
-          <feDropShadow dx="0" dy={cell * 0.08} stdDeviation={cell * 0.06} floodColor="#000" floodOpacity={0.35} />
-        </filter>
       </defs>
 
       {/* squares, edge to edge, then thin grid strokes on top */}
@@ -230,15 +541,28 @@ export default function Board({ players, visualSquare, lastLand, cell = 60, toke
 
       {/* ladders then snakes on top */}
       {CHRISTMAS_BOARD.ladders.map((l) => (
-        <Ladder key={`l${l.from}`} from={l.from} to={l.to} cell={cell} />
+        <Ladder
+          key={`l${l.from}`}
+          from={l.from}
+          to={l.to}
+          cell={cell}
+          active={!!jump && jump.kind === 'ladder' && jump.from === l.from}
+        />
       ))}
       {CHRISTMAS_BOARD.snakes.map((s) => (
-        <Snake key={`s${s.from}`} from={s.from} to={s.to} cell={cell} />
+        <Snake
+          key={`s${s.from}`}
+          from={s.from}
+          to={s.to}
+          cell={cell}
+          active={!!jump && jump.kind === 'snake' && jump.from === s.from}
+        />
       ))}
 
       {/* tokens */}
       {players.map((p, idx) => {
-        const sq = tokenSquare(idx as 0 | 1);
+        const i = idx as 0 | 1;
+        const sq = tokenSquare(i);
         const pos = sq === 0 ? { row: 0, col: 0 } : squareToCoords(sq);
         // Sharing a square: shrink and push apart ±20% so they don't collide at 390px wide.
         const r = sameSquare ? cell * 0.34 : cell * 0.4;
@@ -246,13 +570,33 @@ export default function Board({ players, visualSquare, lastLand, cell = 60, toke
         const cx = (pos.col + 0.5 + offX) * cell;
         const cy = (GRID - 1 - pos.row + 0.5) * cell + (sq === 0 ? cell * 0.18 : 0);
         return (
-          <g key={idx} transform={`translate(${cx} ${cy})`} filter="url(#tokenShadow)" className="token">
-            <circle r={r + cell * 0.03} fill={p.colour} stroke="#fff" strokeWidth={cell * 0.04} />
-            <image className="token__img" href={tokens[idx]} x={-r} y={-r} width={r * 2} height={r * 2} />
-            <text x={0} y={cell * 0.15} fontSize={cell * 0.44} textAnchor="middle">{p.emoji}</text>
-          </g>
+          <Token
+            key={idx}
+            idx={idx}
+            colour={p.colour}
+            image={tokens[idx]}
+            emoji={p.emoji}
+            x={cx}
+            y={cy}
+            r={r}
+            cell={cell}
+            square={sq}
+            bob={!busy && current === i}
+            jump={jump && jump.player === i ? jump : null}
+            onArrive={onArrive}
+          />
         );
       })}
+
+      {/* sparkle / confetti bursts, above everything */}
+      {bursts.map((b) => (
+        <g key={b.id} className={`burst burst--${b.kind}`} transform={`translate(${b.at.x} ${b.at.y})`}>
+          {b.kind === 'win' && <circle className="burst__ring" r={cell * 0.5} />}
+          {particles[b.kind].map((pt, i) => (
+            <path key={i} className="burst__p" d={pt.d} fill={pt.fill} style={pt.style} />
+          ))}
+        </g>
+      ))}
     </svg>
   );
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import Board from './Board';
+import Board, { HOP_MS, JUMP_LEAD_MS, JUMP_TRAVEL_MS, type JumpAnim } from './Board';
 import Dice from './Dice';
 import { img, hideOnError } from './Illo';
 import { reducer, initialState, type GameState } from '../game/logic';
@@ -15,8 +15,10 @@ interface Props {
   onWin: () => void;
 }
 
-const STEP_MS = 260;
-const JUMP_MS = 900;
+/** One hop per square: the hop itself takes HOP_MS, plus a breath before the next. */
+const STEP_MS = HOP_MS + 20;
+/** Ladder climb / snake slide, plus a beat to settle (wobble / sparkle) before moving on. */
+const JUMP_MS = JUMP_LEAD_MS + JUMP_TRAVEL_MS + 120;
 
 export default function SnakesGame({ players, onWin }: Props) {
   const [state, setState] = useState<GameState>(() =>
@@ -59,18 +61,8 @@ export default function SnakesGame({ players, onWin }: Props) {
     const dice = next.dice ?? 1;
     setBanner(null);
     const startSq = current.square;
-    const targetRaw = startSq + dice;
-    // Bounce if overshooting 100: hop forward to 100, then back.
-    if (targetRaw > 100) {
-      const back = 100 - (targetRaw - 100);
-      animateTo(startSq, 100, () => {
-        timers.current.push(
-          window.setTimeout(() => animateTo(100, back, () => send({ type: 'LANDED' })), 150),
-        );
-      });
-      return;
-    }
-    animateTo(startSq, targetRaw, () => send({ type: 'LANDED' }));
+    // No bounce-back: reaching or passing 100 stops on 100 (and wins).
+    animateTo(startSq, Math.min(startSq + dice, 100), () => send({ type: 'LANDED' }));
   };
 
   /** When LANDED resolves a snake/ladder, show the slide/climb then settle. */
@@ -116,6 +108,11 @@ export default function SnakesGame({ players, onWin }: Props) {
   const sameSquare = state.players[0].square === state.players[1].square;
   const vs = state.phase === 'roll' ? null : { player: state.current, square: visualSquare };
   const won = state.phase === 'won';
+  const land = state.lastLand;
+  const jump: JumpAnim | null =
+    showJump && land?.jump
+      ? { player: state.current, from: visualSquare, to: land.final, kind: land.jump }
+      : null;
 
   return (
     <section className="game" aria-label="Christmas snakes and ladders">
@@ -144,6 +141,8 @@ export default function SnakesGame({ players, onWin }: Props) {
           players={state.players}
           visualSquare={vs}
           lastLand={showJump ? state.lastLand : null}
+          jump={jump}
+          celebrate={won}
           current={won ? undefined : state.current}
           tokenImages={players.map((p) => `${import.meta.env.BASE_URL}assets/img/board/${p.token.replace('.png', '-round.png')}`)}
         />
