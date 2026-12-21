@@ -66,7 +66,7 @@ try {
     // ---- invariants ----
     const chips = parseChips(after);
     for (const c of chips) {
-      if (c.sq !== 'Start') {
+      if (c.sq !== '•' && c.sq !== 'Start') {
         const n = Number(c.sq);
         if (!Number.isInteger(n) || n < 1 || n > 100) fails.push(`turn ${turns}: ${c.name} at non-integer square "${c.sq}"`);
       }
@@ -80,8 +80,8 @@ try {
     }
     lastCurrent = nowCur;
     // the moving player's square must have changed OR they bounced back to the same square (only possible with roll 6 from 94..99 range) — flag "no move" only if no win and square identical with roll < 6
-    const moverBefore = Number(parseChips(before)[curIdx].sq === 'Start' ? 0 : parseChips(before)[curIdx].sq);
-    const moverAfter = chips[curIdx].sq === 'Start' ? 0 : Number(chips[curIdx].sq);
+    const moverBefore = Number(parseChips(before)[curIdx].sq === '•' || parseChips(before)[curIdx].sq === 'Start' ? 0 : parseChips(before)[curIdx].sq);
+    const moverAfter = chips[curIdx].sq === '•' || chips[curIdx].sq === 'Start' ? 0 : Number(chips[curIdx].sq);
     if (moverAfter === moverBefore && rolled < 6) fails.push(`turn ${turns}: ${chips[curIdx].name} didn't move (roll ${rolled}, ${moverBefore}→${moverAfter})`);
 
     if (!ok) stuck++;
