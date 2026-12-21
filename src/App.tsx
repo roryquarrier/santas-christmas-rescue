@@ -1,42 +1,51 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import SnakesGame from './components/SnakesGame';
-import { loadProgress, saveProgress, resetProgress, type Progress, type StepId } from './game/progress';
-import { STEP_ORDER } from './game/progress';
+import { useCallback, useState } from 'react';
+import SnakesGame, { type GamePlayer } from './components/SnakesGame';
+import AskParents from './components/AskParents';
+import SantaCall from './components/SantaCall';
+import SantaTracker from './components/SantaTracker';
+import Illo, { asset, img, hideOnError } from './components/Illo';
+import { saveAskPhase } from './game/api';
+import {
+  loadProgress,
+  saveProgress,
+  resetProgress,
+  STEP_ORDER,
+  type Progress,
+  type StepId,
+} from './game/progress';
 
 export default function App() {
   const [progress, setProgress] = useState<Progress>(() => loadProgress());
   const [kids, setKids] = useState<[string, string]>(() => [progress.kids[0], progress.kids[1]]);
+  const [onCall, setOnCall] = useState(false);
 
-  const go = useCallback(
-    (step: StepId) => {
-      setProgress((p) => {
-        const idx = STEP_ORDER.indexOf(step);
-        const next = { ...p, step, furthest: Math.max(p.furthest, idx) };
-        saveProgress(next);
-        return next;
-      });
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    },
-    [],
-  );
+  const go = useCallback((step: StepId) => {
+    setProgress((p) => {
+      const idx = STEP_ORDER.indexOf(step);
+      const next = { ...p, step, furthest: Math.max(p.furthest, idx) };
+      saveProgress(next);
+      return next;
+    });
+    setOnCall(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
 
-  const complete = useCallback(
-    (step: StepId) => {
-      setProgress((p) => {
-        const done = p.done.includes(step) ? p.done : [...p.done, step];
-        const next = { ...p, done, furthest: Math.max(p.furthest, STEP_ORDER.indexOf(step) + 1) };
-        saveProgress(next);
-        return next;
-      });
-    },
-    [],
-  );
+  const complete = useCallback((step: StepId) => {
+    setProgress((p) => {
+      const done = p.done.includes(step) ? p.done : [...p.done, step];
+      const next = { ...p, done, furthest: Math.max(p.furthest, STEP_ORDER.indexOf(step) + 1) };
+      saveProgress(next);
+      return next;
+    });
+  }, []);
 
   const restart = () => {
     resetProgress();
+    saveAskPhase('idle');
     const fresh = loadProgress();
     setProgress(fresh);
     setKids([fresh.kids[0], fresh.kids[1]]);
+    setOnCall(false);
   };
 
   const setKidNames = (a: string, b: string) => {
@@ -48,18 +57,20 @@ export default function App() {
     });
   };
 
-  const players = [
-    { name: kids[0], emoji: '🧝‍♀️', colour: '#e63946' },
-    { name: kids[1], emoji: '🐻', colour: '#1d6fb8' },
+  const players: GamePlayer[] = [
+    { name: kids[0], colour: 'var(--p1)', token: 'token-elf.png' },
+    { name: kids[1], colour: 'var(--p2)', token: 'token-bear.png' },
   ];
+
+  const step = progress.step;
 
   return (
     <div className="app">
       <Snowfall />
-      <Trail step={progress.step} done={progress.done} furthest={progress.furthest} go={go} />
+      <Trail step={step} done={progress.done} furthest={progress.furthest} go={go} />
 
       <main className="stage">
-        {progress.step === 'intro' && (
+        {step === 'intro' && (
           <Intro
             kids={kids}
             onStart={(a, b) => {
@@ -69,7 +80,7 @@ export default function App() {
           />
         )}
 
-        {progress.step === 'snakes' && (
+        {step === 'snakes' && (
           <SnakesGame
             players={players}
             onWin={() => {
@@ -79,14 +90,14 @@ export default function App() {
           />
         )}
 
-        {progress.step === 'elf-video' && (
+        {step === 'elf-video' && (
           <VideoGate
+            key="elf"
+            art={{ name: 'tinsel-elf.png', alt: 'Tinsel the Elf, waving hello', kind: 'figure' }}
             title="A message from Tinsel the Elf"
-            emoji="🧝"
-            video="/santas-christmas-rescue/assets/videos/elf-intro.mp4"
-            poster="/santas-christmas-rescue/assets/img/elf-poster.png"
-            fallbackText="Tinsel the Elf has a very important message for you… (video coming soon)"
-            cta="We're ready — where's the Elf?"
+            video="assets/videos/elf-intro.mp4"
+            fallbackText="Tinsel has a very important message. The video is on its way."
+            cta="We're ready. Where's Tinsel?"
             onCta={() => {
               complete('elf-video');
               go('wheres-elf');
@@ -94,13 +105,16 @@ export default function App() {
           />
         )}
 
-        {progress.step === 'wheres-elf' && (
+        {step === 'wheres-elf' && (
           <VideoGate
+            key="find"
+            art={{
+              name: 'magnifier.png',
+              alt: 'A magnifying glass on a snowy windowsill, showing a green elf hat poking out of the snow',
+              kind: 'scene',
+            }}
             title="Where's Elf?"
-            emoji="🔍"
-            video=""
-            poster=""
-            fallbackText="Tinsel is hiding! Find Tinsel the Elf hidden in the Christmas scene. (puzzle coming soon)"
+            fallbackText="Tinsel is hiding somewhere in the Christmas scene. Can you spot the pointy green hat?"
             cta="We found Tinsel!"
             onCta={() => {
               complete('wheres-elf');
@@ -109,14 +123,13 @@ export default function App() {
           />
         )}
 
-        {progress.step === 'parents-video' && (
+        {step === 'parents-video' && (
           <VideoGate
-            title="A special message for Clemmy & Teddy"
-            emoji="💌"
-            video="/santas-christmas-rescue/assets/videos/parents.mp4"
-            poster=""
-            fallbackText="A message from Rory & Mummy… (video coming soon)"
-            cta="Play Father Christmas's phone call"
+            key="parents"
+            title="A message from Rory & Nhi"
+            video="assets/videos/parents.mp4"
+            fallbackText={`A message just for ${kids[0]} and ${kids[1]}. The video is on its way.`}
+            cta="Next: ask Mum & Dad"
             onCta={() => {
               complete('parents-video');
               go('santa-call');
@@ -124,14 +137,19 @@ export default function App() {
           />
         )}
 
-        {progress.step === 'santa-call' && (
-          <SantaCall kids={kids} onComplete={() => complete('santa-call')} />
-        )}
+        {step === 'santa-call' &&
+          (onCall ? (
+            <SantaCall kids={kids} onComplete={() => complete('santa-call')} />
+          ) : (
+            <AskParents kids={kids} onAnswer={() => setOnCall(true)} />
+          ))}
       </main>
 
       <footer className="footer">
-        <span>Made with ❤️ for {kids[0]} & {kids[1]}</span>
-        <button className="link-btn" onClick={restart} title="Start the whole adventure again">
+        <span>
+          Made for {kids[0]} &amp; {kids[1]}
+        </span>
+        <button className="link-btn" onClick={restart}>
           Start over
         </button>
       </footer>
@@ -143,12 +161,12 @@ export default function App() {
 
 function Snowfall() {
   const [flakes] = useState(() =>
-    Array.from({ length: 28 }, (_, i) => ({
-    id: i,
-    left: Math.random() * 100,
-    size: 4 + Math.random() * 8,
-    delay: Math.random() * -12,
-      dur: 8 + Math.random() * 10,
+    Array.from({ length: 22 }, (_, i) => ({
+      id: i,
+      left: Math.random() * 100,
+      size: 3 + Math.random() * 6,
+      delay: Math.random() * -14,
+      dur: 10 + Math.random() * 10,
     })),
   );
   return (
@@ -170,43 +188,55 @@ function Snowfall() {
   );
 }
 
-function Trail({ step, done, furthest, go }: { step: StepId; done: StepId[]; furthest: number; go: (s: StepId) => void }) {
-  const icons: Record<StepId, string> = {
-    intro: '🏠',
-    snakes: '🎲',
-    'elf-video': '🧝',
-    'wheres-elf': '🔍',
-    'parents-video': '💌',
-    'santa-call': '📞',
-  };
-  const labels: Record<StepId, string> = {
-    intro: 'Start',
-    snakes: 'Game',
-    'elf-video': 'Elf',
-    'wheres-elf': "Where's Elf",
-    'parents-video': 'Message',
-    'santa-call': 'Santa',
-  };
+const TRAIL_LABELS: Record<StepId, string> = {
+  intro: 'Start',
+  snakes: 'Game',
+  'elf-video': 'Tinsel',
+  'wheres-elf': 'Find',
+  'parents-video': 'Message',
+  'santa-call': 'Santa',
+};
+
+function Trail({
+  step,
+  done,
+  furthest,
+  go,
+}: {
+  step: StepId;
+  done: StepId[];
+  furthest: number;
+  go: (s: StepId) => void;
+}) {
   return (
     <nav className="trail" aria-label="Adventure trail">
-      {STEP_ORDER.map((s) => {
-        const isDone = done.includes(s);
-        const isCurrent = s === step;
-        const reachable = STEP_ORDER.indexOf(s) <= furthest;
-        return (
-          <button
-            key={s}
-            className={`trail__dot ${isDone ? 'is-done' : ''} ${isCurrent ? 'is-current' : ''}`}
-            onClick={() => reachable && go(s)}
-            disabled={!reachable}
-            title={labels[s]}
-            aria-current={isCurrent ? 'step' : undefined}
-          >
-            <span className="trail__icon">{icons[s]}</span>
-            <span className="trail__label">{labels[s]}</span>
-          </button>
-        );
-      })}
+      <ol className="trail__list">
+        {STEP_ORDER.map((s, i) => {
+          const isDone = done.includes(s);
+          const isCurrent = s === step;
+          const reachable = i <= furthest;
+          return (
+            <li key={s} className="trail__item">
+              <button
+                className={`trail__dot ${isDone ? 'is-done' : ''} ${isCurrent ? 'is-current' : ''}`}
+                onClick={() => reachable && go(s)}
+                disabled={!reachable}
+                aria-current={isCurrent ? 'step' : undefined}
+                aria-label={`${TRAIL_LABELS[s]}${isDone ? ', done' : ''}`}
+              >
+                <span className="trail__stamp">
+                  {isDone ? (
+                    <img src={img('star-badge.png')} alt="" onError={hideOnError} />
+                  ) : (
+                    <span className="trail__num">{i + 1}</span>
+                  )}
+                </span>
+                <span className="trail__label">{TRAIL_LABELS[s]}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
     </nav>
   );
 }
@@ -215,147 +245,79 @@ function Intro({ kids, onStart }: { kids: [string, string]; onStart: (a: string,
   const [a, setA] = useState(kids[0]);
   const [b, setB] = useState(kids[1]);
   return (
-    <section className="panel intro">
-      <div className="intro__badge">🎄 North Pole Emergency 🎄</div>
-      <h1>Santa's in trouble!</h1>
-      <p className="intro__lead">
-        Tinsel the Elf just called. Santa's sack of presents is <strong>tangled in tinsel</strong>, and
-        he can't get down the chimney without it. He needs <strong>{kids[0]}</strong> and{' '}
-        <strong>{kids[1]}</strong> to help — fast!
-      </p>
+    <section className="intro">
+      <Illo
+        name="hero-north-pole.png"
+        alt="The North Pole at night: elves, reindeer and Santa's sleigh under the northern lights"
+        className="intro__hero"
+        ratio="3 / 2"
+        eager
+      />
+      <div className="panel intro__card">
+        <h1>Santa's in trouble!</h1>
+        <p className="lead">
+          His sack is stuck in tinsel. Only <strong>{kids[0]}</strong> and <strong>{kids[1]}</strong> can
+          help.
+        </p>
 
-      <div className="intro__steps">
-        <div className="intro__step"><span>1</span>🎲 Play the Christmas Snakes &amp; Ladders game</div>
-        <div className="intro__step"><span>2</span>🧝 Watch Tinsel's secret message</div>
-        <div className="intro__step"><span>3</span>🔍 Find Tinsel in “Where's Elf?”</div>
-        <div className="intro__step"><span>4</span>💌 Watch a message just for you</div>
-        <div className="intro__step"><span>5</span>📞 Get a phone call from Father Christmas</div>
+        <div className="names">
+          <label className="names__field">
+            <img className="names__token" src={img('token-elf.png')} alt="" onError={hideOnError} />
+            <span className="names__label">Player 1</span>
+            <input value={a} onChange={(e) => setA(e.target.value)} maxLength={14} autoComplete="off" />
+          </label>
+          <label className="names__field">
+            <img className="names__token" src={img('token-bear.png')} alt="" onError={hideOnError} />
+            <span className="names__label">Player 2</span>
+            <input value={b} onChange={(e) => setB(e.target.value)} maxLength={14} autoComplete="off" />
+          </label>
+        </div>
+
+        <button className="btn btn--primary btn--big" onClick={() => onStart(a.trim(), b.trim())}>
+          Let's save Christmas
+        </button>
       </div>
 
-      <div className="intro__names">
-        <label>
-          Player 1
-          <input value={a} onChange={(e) => setA(e.target.value)} maxLength={14} />
-        </label>
-        <label>
-          Player 2
-          <input value={b} onChange={(e) => setB(e.target.value)} maxLength={14} />
-        </label>
-      </div>
-
-      <button className="btn btn--primary btn--big" onClick={() => onStart(a.trim(), b.trim())}>
-        Let's save Christmas! 🎅
-      </button>
+      <SantaTracker />
     </section>
   );
 }
 
 function VideoGate(props: {
+  /** scene = a 3:2 painting across the top of the page; figure = a standing character beside the title. */
+  art?: { name: string; alt: string; kind: 'scene' | 'figure' };
   title: string;
-  emoji: string;
-  video: string;
-  poster: string;
+  video?: string;
   fallbackText: string;
   cta: string;
   onCta: () => void;
 }) {
   const [broken, setBroken] = useState(false);
-  const showVideo = props.video && !broken;
+  const showVideo = !!props.video && !broken;
+  const { art } = props;
   return (
-    <section className="panel gate">
-      <div className="gate__emoji">{props.emoji}</div>
-      <h1>{props.title}</h1>
+    <section className={`panel gate ${art ? `gate--${art.kind}` : ''}`}>
+      {art?.kind === 'scene' && (
+        <Illo name={art.name} alt={art.alt} className="panel__scene" ratio="3 / 2" eager />
+      )}
+      {art?.kind === 'figure' ? (
+        <div className="gate__head">
+          <Illo name={art.name} alt={art.alt} className="gate__figure" ratio="2 / 3" eager />
+          <h1>{props.title}</h1>
+        </div>
+      ) : (
+        <h1>{props.title}</h1>
+      )}
       {showVideo ? (
-        <video
-          className="gate__video"
-          controls
-          preload="metadata"
-          poster={props.poster || undefined}
-          onError={() => setBroken(true)}
-        >
-          <source src={props.video} type="video/mp4" onError={() => setBroken(true)} />
+        <video className="gate__video" controls playsInline preload="metadata" onError={() => setBroken(true)}>
+          <source src={asset(props.video!)} type="video/mp4" onError={() => setBroken(true)} />
         </video>
       ) : (
-        <div className="gate__placeholder">
-          <p>{props.fallbackText}</p>
-        </div>
+        <p className="lead gate__note">{props.fallbackText}</p>
       )}
       <button className="btn btn--primary btn--big" onClick={props.onCta}>
         {props.cta}
       </button>
-    </section>
-  );
-}
-
-function SantaCall({ kids, onComplete }: { kids: [string, string]; onComplete: () => void }) {
-  const [calling, setCalling] = useState(false);
-  const [status, setStatus] = useState<'idle' | 'ringing' | 'connected' | 'done'>('idle');
-  const timers = useRef<number[]>([]);
-  const clearTimers = () => {
-    timers.current.forEach((t) => window.clearTimeout(t));
-    timers.current = [];
-  };
-  useEffect(() => clearTimers, []);
-
-  const hangUp = () => {
-    clearTimers();
-    setCalling(false);
-    setStatus('idle');
-  };
-  return (
-    <section className="panel call">
-      <div className="gate__emoji">📞</div>
-      <h1>Father Christmas is calling…</h1>
-      <p className="intro__lead">
-        Santa heard that <strong>{kids[0]}</strong> and <strong>{kids[1]}</strong> saved Christmas.
-        He wants to say thank you <em>in person</em>.
-      </p>
-
-      <div className={`phone ${status === 'ringing' ? 'is-ringing' : ''}`}>
-        <div className="phone__avatar">🎅</div>
-        <div className="phone__status">
-          {status === 'idle' && 'Phone quiet'}
-          {status === 'ringing' && 'Ring ring…'}
-          {status === 'connected' && 'Santa is talking…'}
-          {status === 'done' && 'Call finished'}
-        </div>
-      </div>
-
-      {!calling ? (
-        <button
-          className="btn btn--primary btn--big"
-          onClick={() => {
-            setCalling(true);
-            setStatus('ringing');
-            // Placeholder until the ElevenLabs agent is wired in step 7.
-            timers.current.push(window.setTimeout(() => setStatus('connected'), 2500));
-            timers.current.push(
-              window.setTimeout(() => {
-                setStatus('done');
-                onComplete();
-              }, 6000),
-            );
-          }}
-        >
-          Answer Santa's call 📞
-        </button>
-      ) : (
-        <button
-          className="btn btn--ghost"
-          onClick={hangUp}
-        >
-          Hang up
-        </button>
-      )}
-
-      {status === 'done' && (
-        <div className="call__thanks">
-          <p>
-            Ho ho ho! Thank you <strong>{kids[0]}</strong> and <strong>{kids[1]}</strong> — you saved
-            Christmas! 🎁
-          </p>
-        </div>
-      )}
     </section>
   );
 }

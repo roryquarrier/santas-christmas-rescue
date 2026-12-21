@@ -1,11 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import Board from '../components/Board';
+import Board from './Board';
+import Dice from './Dice';
+import { img, hideOnError } from './Illo';
 import { reducer, initialState, type GameState } from '../game/logic';
 
-export type Stage = 'start' | 'game' | 'won';
+export interface GamePlayer {
+  name: string;
+  colour: string;
+  token: string;
+}
 
 interface Props {
-  players: { name: string; emoji: string; colour: string }[];
+  players: GamePlayer[];
   onWin: () => void;
 }
 
@@ -15,8 +21,8 @@ const JUMP_MS = 900;
 export default function SnakesGame({ players, onWin }: Props) {
   const [state, setState] = useState<GameState>(() =>
     initialState([
-      { ...players[0], square: 0 },
-      { ...players[1], square: 0 },
+      { name: players[0].name, colour: players[0].colour, emoji: '', square: 0 },
+      { name: players[1].name, colour: players[1].colour, emoji: '', square: 0 },
     ]),
   );
   const send = (action: Parameters<typeof reducer>[1]) => setState((s) => reducer(s, action));
@@ -33,7 +39,7 @@ export default function SnakesGame({ players, onWin }: Props) {
 
   const current = state.players[state.current];
 
-  /** Animate the token hop-by-hop to the target square, then dispatch LANDED. */
+  /** Animate the token hop-by-hop to the target square, then call done. */
   const animateTo = (fromSq: number, toSq: number, done: () => void) => {
     clearTimers();
     setVisualSquare(fromSq);
@@ -41,9 +47,7 @@ export default function SnakesGame({ players, onWin }: Props) {
     const total = Math.abs(toSq - fromSq);
     for (let i = 1; i <= total; i++) {
       const target = fromSq + step * i;
-      timers.current.push(
-        window.setTimeout(() => setVisualSquare(target), i * STEP_MS),
-      );
+      timers.current.push(window.setTimeout(() => setVisualSquare(target), i * STEP_MS));
     }
     timers.current.push(window.setTimeout(done, total * STEP_MS + 80));
   };
@@ -56,7 +60,7 @@ export default function SnakesGame({ players, onWin }: Props) {
     setBanner(null);
     const startSq = current.square;
     const targetRaw = startSq + dice;
-    // Bounce if overshooting 100 — animate forward then back.
+    // Bounce if overshooting 100: hop forward to 100, then back.
     if (targetRaw > 100) {
       const back = 100 - (targetRaw - 100);
       animateTo(startSq, 100, () => {
@@ -69,7 +73,7 @@ export default function SnakesGame({ players, onWin }: Props) {
     animateTo(startSq, targetRaw, () => send({ type: 'LANDED' }));
   };
 
-  /** When LANDED resolves a snake/ladder, animate the slide/climb then settle. */
+  /** When LANDED resolves a snake/ladder, show the slide/climb then settle. */
   useEffect(() => {
     if (state.phase !== 'jumping' && state.phase !== 'won') return;
     const land = state.lastLand;
@@ -77,10 +81,10 @@ export default function SnakesGame({ players, onWin }: Props) {
     setShowJump(true);
     setBanner(
       land.won
-        ? `🎅 ${current.name} reached Santa!`
+        ? `${current.name} reached Santa!`
         : land.jump === 'ladder'
-          ? `🍭 Candy cane! ${current.name} climbs to ${land.final}!`
-          : `🐍 Tinsel tangle! ${current.name} slides down to ${land.final}…`,
+          ? `Candy cane! ${current.name} climbs up to ${land.final}.`
+          : `Tinsel tangle! ${current.name} slides down to ${land.final}.`,
     );
     clearTimers();
     timers.current.push(
@@ -111,30 +115,36 @@ export default function SnakesGame({ players, onWin }: Props) {
 
   const sameSquare = state.players[0].square === state.players[1].square;
   const vs = state.phase === 'roll' ? null : { player: state.current, square: visualSquare };
+  const won = state.phase === 'won';
 
   return (
-    <div className="game">
-      <header className="game__hud">
-        <div className="hud__player">
-          {state.players.map((p, i) => (
-            <div
-              key={i}
-              className={`player-chip ${state.current === i && state.phase !== 'won' ? 'is-current' : ''}`}
-              style={{ ['--c' as string]: p.colour }}
-            >
-              <span className="player-chip__emoji">{p.emoji}</span>
-              <span className="player-chip__name">{p.name}</span>
-              <span className="player-chip__sq">{(() => { const sq = i === state.current && vs ? vs.square : p.square; return sq === 0 ? '•' : sq; })()}</span>
-            </div>
-          ))}
-        </div>
-      </header>
+    <section className="game" aria-label="Christmas snakes and ladders">
+      <h1 className="sr-only">Race to Santa</h1>
+      <div className="hud">
+        {state.players.map((p, i) => (
+          <div
+            key={i}
+            className={`player-chip ${state.current === i && !won ? 'is-current' : ''}`}
+            style={{ ['--c' as string]: p.colour }}
+          >
+            <img className="player-chip__token" src={img(players[i].token)} alt="" onError={hideOnError} />
+            <span className="player-chip__name">{p.name}</span>
+            <span className="player-chip__sq" aria-label="square">
+              {(() => {
+                const sq = i === state.current && vs ? vs.square : p.square;
+                return sq === 0 ? '•' : sq;
+              })()}
+            </span>
+          </div>
+        ))}
+      </div>
 
-      <div className="game__board-wrap">
+      <div className="board-wrap">
         <Board
           players={state.players}
           visualSquare={vs}
           lastLand={showJump ? state.lastLand : null}
+          current={won ? undefined : state.current}
         />
         {sameSquare && state.phase === 'roll' && !showJump && (
           <div className="board-note">
@@ -145,39 +155,37 @@ export default function SnakesGame({ players, onWin }: Props) {
         )}
       </div>
 
-      <div className="game__controls">
+      <div className="controls">
         <button
           className={`btn btn--roll ${state.phase === 'roll' ? 'is-ready' : ''}`}
           onClick={roll}
           disabled={state.phase !== 'roll'}
           aria-label="Roll the dice"
         >
-          <span className="dice" aria-hidden="true">
-            {state.dice ? DICE_FACES[state.dice] : '🎲'}
-          </span>
+          <Dice value={state.dice} rolling={state.phase === 'rolling'} />
           <span className="btn__label">
-            {state.phase === 'roll' ? `Roll for ${current.name}` : state.dice ? `Rolled ${state.dice}` : '…'}
+            {state.phase === 'roll'
+              ? `Roll for ${current.name}`
+              : state.dice
+                ? `Rolled ${state.dice}`
+                : 'Rolling'}
           </span>
         </button>
 
-        <div className="status-line" aria-live="polite">
-          {banner ?? (state.phase === 'roll' ? `${current.name}, tap to roll!` : '\u00A0')}
-        </div>
-
-        {state.phase === 'won' && (
-          <div className="win-banner">
-            <div className="win-banner__emoji">🎉</div>
-            <div>
-              <strong>{state.players[state.winner ?? 0].name} reached Santa!</strong>
-              <p>But wait — Santa looks worried…</p>
-            </div>
-          </div>
-        )}
+        <p className="status-line" aria-live="polite">
+          {banner ?? (state.phase === 'roll' ? `${current.name}, tap the dice!` : ' ')}
+        </p>
       </div>
-    </div>
+
+      {won && (
+        <div className="win-banner" role="status">
+          <img className="win-banner__art" src={img('star-badge.png')} alt="" onError={hideOnError} />
+          <div>
+            <strong>{state.players[state.winner ?? 0].name} reached Santa!</strong>
+            <p>But wait. Santa looks worried…</p>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }
-
-const DICE_FACES: Record<number, string> = {
-  1: '⚀', 2: '⚁', 3: '⚂', 4: '⚃', 5: '⚄', 6: '⚅',
-};

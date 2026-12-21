@@ -1,0 +1,20 @@
+name = "santa-rescue-api"
+main = "index.js"
+compatibility_date = "2026-12-21"
+account_id = "c2884be2055aec19f07dce8b529da72c"
+
+# Ask-parents requests live in KV for 14 days.
+[[kv_namespaces]]
+binding = "ASK"
+id = "79afa8da0fa74ba1ac1149174e661309"
+
+# Email goes out through Cloudflare Email Service (needs the sending domain onboarded
+# in the dashboard: Compute > Email Service > Email Sending > Onboard Domain).
+[[send_email]]
+name = "EMAIL"
+remote = true
+
+[vars]
+PUBLIC_URL = "https://santa-rescue-api.REPLACE_SUBDOMAIN.workers.dev"
+PARENT_EMAIL = "rory+himalaya@gmail.com"
+FROM_EMAIL = "santa@restorepdfbooks.com"
