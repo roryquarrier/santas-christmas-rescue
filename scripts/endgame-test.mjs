@@ -52,33 +52,36 @@ try {
     return { who, before, after };
   };
 
-  // Plan (board = the DRAWN board, see logic.ts): get Clemmy to 98 (a safe square), then
-  // roll 4 → 102 → bounce back to 98; then roll 2 → 100 → WIN. Teddy rolls 1s throughout and
-  // never comes close (ends ~40).
-  const clemmyPath = [4, 6, 6, 6, 6, 5, 6, 6, 6, 6, 5, 6, 6, 6, 6, 6, 6]; // ends at 98, jump-free
+  // Plan: get Clemmy to 98 exactly, then roll 6 → bounce: 98+6=104 → 100-4 = 96.
+  // From Start: Clemmy rolls 1 → ladder to 38. Then rolls to reach 98.
+  // 38 + 5 = 43, +6 = 49 (snake 49→11!) avoid. Use: 38 →(2)40 →(3)43 →(4)47 (snake 47→26!) avoid.
+  // Safer path from 38: +2=40, +2=42, +2=44, +2=46, +2=48, +2=50, +3=53, +5=58, +5=63, +5=68, +5=73, +5=78, +5=83, +5=88, +5=93 (snake 93→73!) avoid.
+  // Use: ...88, +3=91, +4=95 (snake 95→75) avoid. 88 → +2=90, +4=94, +4=98. Good.
+  const clemmyPath = [1, 2, 2, 2, 2, 2, 2, 3, 5, 5, 5, 5, 5, 5, 5, 2, 4, 3]; // ends at 97
+  // Teddy: just roll 1s (Start→1→ladder 38! → 39 → 40 ...). Fine, he'll trail.
   for (let i = 0; i < clemmyPath.length; i++) {
     await playTurn(clemmyPath[i]);  // Clemmy
     if (i < clemmyPath.length - 1) await playTurn(1); // Teddy (skip last so Clemmy bounces next)
   }
-  log('Clemmy should be at 98 now:', await chipSq(), '| current:', await curName());
+  log('Clemmy should be at 97 now:', await chipSq(), '| current:', await curName());
 
   // Teddy moves (roll 1) so it's Clemmy's turn again
   await playTurn(1);
 
-  // Bounce test: Clemmy at 98 rolls 4 → 102 → bounce back to 98 (no move)
+  // Bounce test: Clemmy at 97 rolls 6 → 103 → bounce back to 97 (no move)
   const [beforeB] = (await chipSq()).split(',').map(Number);
-  const b = await playTurn(4);
+  const b = await playTurn(6);
   const [cAfter] = (await chipSq()).split(',').map(Number);
-  if (beforeB !== 98) fails.push(`bounce precondition: Clemmy not at 98 (at ${beforeB})`);
-  if (cAfter !== 98) fails.push(`bounce: expected Clemmy back at 98, got ${cAfter}`);
-  log('BOUNCE OK' + (cAfter === 98 && beforeB === 98 ? '' : ' FAIL'), `— ${beforeB} + 4 = 102 → ${cAfter}`);
+  if (beforeB !== 97) fails.push(`bounce precondition: Clemmy not at 97 (at ${beforeB})`);
+  if (cAfter !== 97) fails.push(`bounce: expected Clemmy back at 97, got ${cAfter}`);
+  log('BOUNCE OK' + (cAfter === 97 && beforeB === 97 ? '' : ' FAIL'), `— ${beforeB} + 6 = 103 → ${cAfter}`);
 
   // Teddy moves (roll 1)
   await playTurn(1);
 
-  // Win test: Clemmy at 98 rolls 2 → 100 → win → elf-video after ~2.3s
-  log('Win attempt: Clemmy at', (await chipSq()).split(',')[0], 'rolls 2');
-  await evalJs(`window.__q = [2]`);
+  // Win test: Clemmy at 97 rolls 3 → 100 → win → elf-video after ~2.3s
+  log('Win attempt: Clemmy at', (await chipSq()).split(',')[0], 'rolls 3');
+  await evalJs(`window.__q = [3]`);
   await evalJs(`document.querySelector('.btn--roll').click()`);
   await sleep(500);
   // count how many times onWin fires: watch for .gate (elf video) appearing, and poll the step in localStorage
