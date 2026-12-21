@@ -193,7 +193,7 @@ const TRAIL_LABELS: Record<StepId, string> = {
   snakes: 'Game',
   'elf-video': 'Tinsel',
   'wheres-elf': 'Find',
-  'parents-video': 'Message',
+  'parents-video': 'Letter',
   'santa-call': 'Santa',
 };
 
