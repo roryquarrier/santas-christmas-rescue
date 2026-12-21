@@ -90,5 +90,33 @@
     ],
     "opaqueFraction": 0.791
   },
-  "_model": "gpt-image-2.6-sunburst"
+  "_model": "gpt-image-2.6-sunburst",
+  "tracker-stowe-house": {
+    "file": "../tracker-stowe-house.png",
+    "width": 260,
+    "height": 259,
+    "aspect": 1.0039,
+    "mode": "RGBA",
+    "cornerAlpha": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "opaqueFraction": 0.741
+  },
+  "tracker-sleigh": {
+    "file": "../tracker-sleigh.png",
+    "width": 388,
+    "height": 184,
+    "aspect": 2.1087,
+    "mode": "RGBA",
+    "cornerAlpha": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "opaqueFraction": 0.529
+  }
 }
