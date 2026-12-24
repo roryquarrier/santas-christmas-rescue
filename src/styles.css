@@ -875,6 +875,169 @@ button { cursor: pointer; }
   30% { transform: translateY(-6px); }
 }
 
+/* ---------- Where's Elf? ---------- */
+.wf__frame {
+  position: relative;
+  margin-inline: -8px;
+}
+.wf__viewport {
+  position: relative;
+  aspect-ratio: 3 / 2;
+  overflow: hidden;
+  border: var(--edge) solid var(--page-edge);
+  border-radius: var(--r-control);
+  background: var(--cream-2);
+  box-shadow: 0 5px 0 var(--ink-shadow);
+}
+/* zoomed: the picture is wider than the window, so swipe/scroll to pan */
+.wf__viewport.is-zoomed {
+  overflow: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x pan-y;
+}
+.wf__canvas {
+  position: relative;
+  aspect-ratio: 3 / 2;
+  cursor: crosshair;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+.wf__img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+.wf__viewport.is-shaking-a { animation: wf-shake-a 380ms ease-in-out; }
+.wf__viewport.is-shaking-b { animation: wf-shake-b 380ms ease-in-out; }
+@keyframes wf-shake-a {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-7px); }
+  45% { transform: translateX(6px); }
+  70% { transform: translateX(-4px); }
+  88% { transform: translateX(2px); }
+}
+@keyframes wf-shake-b {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-7px); }
+  45% { transform: translateX(6px); }
+  70% { transform: translateX(-4px); }
+  88% { transform: translateX(2px); }
+}
+
+.wf__zoom {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.wf__zoom-btn {
+  width: 46px;
+  height: 46px;
+  border: var(--edge) solid var(--page-edge);
+  border-radius: 50%;
+  background: var(--cream);
+  color: var(--ink);
+  font: 800 28px/1 var(--font);
+  box-shadow: 0 4px 0 var(--ink-shadow);
+  touch-action: manipulation;
+  transition: transform 120ms ease-out, box-shadow 120ms ease-out;
+}
+.wf__zoom-btn:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink-shadow); }
+.wf__zoom-btn:disabled { opacity: 0.45; cursor: default; }
+
+.wf__toast {
+  position: absolute;
+  left: 50%;
+  top: 12px;
+  z-index: 2;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.wf__toast-msg {
+  display: block;
+  padding: 6px 16px;
+  border: var(--edge) solid var(--page-edge);
+  border-radius: 999px;
+  background: var(--gold);
+  color: var(--ink);
+  font-weight: 800;
+  white-space: nowrap;
+  animation: wf-toast 1.6s ease-out both;
+}
+@keyframes wf-toast {
+  0% { opacity: 0; transform: translateY(-6px) scale(0.9); }
+  12%, 75% { opacity: 1; transform: none; }
+  100% { opacity: 0; }
+}
+
+/* hint: a soft gold circle that narrows toward Tinsel with each press */
+.wf__hint {
+  position: absolute;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border: 4px dashed var(--gold);
+  border-radius: 50%;
+  background: rgb(255 209 102 / 0.14);
+  box-shadow: 0 0 0 3px rgb(11 29 58 / 0.55), 0 0 0 9999px rgb(11 29 58 / 0.18);
+  pointer-events: none;
+  animation: wf-hint-in 520ms cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+@keyframes wf-hint-in {
+  from { opacity: 0; transform: translate(-50%, -50%) scale(1.5); }
+  to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+.wf__hint-btn { min-height: 44px; font-size: 16px; }
+
+/* found: ring + confetti, reusing the board's burst-fly keyframes */
+.wf__found {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.wf__ring {
+  position: absolute;
+  left: -34px;
+  top: -34px;
+  width: 68px;
+  height: 68px;
+  border: 5px solid var(--gold);
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px var(--ink);
+  animation: pop 420ms cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+.wf__confetti {
+  position: absolute;
+  left: -5px;
+  top: -4px;
+  width: 10px;
+  height: 7px;
+  border: 1.5px solid var(--ink);
+  border-radius: 2px;
+  transform-origin: center;
+  animation: burst-fly 1.2s cubic-bezier(0.15, 0.8, 0.3, 1) both;
+}
+.wf__confetti.is-round { width: 9px; height: 9px; border-radius: 50%; }
+
+.wf__tip {
+  margin-top: -6px;
+  font-size: var(--fs-label);
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+.wf__win {
+  font-size: 26px;
+  font-weight: 800;
+  color: var(--green-dark);
+  animation: pop 420ms cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+
 /* ---------- Santa's call ---------- */
 .call { text-align: center; align-items: center; }
 .phone {
@@ -969,6 +1132,8 @@ button { cursor: pointer; }
   }
   .flake { display: none; }
   .burst, .ladder__shine { display: none; }
+  .wf__confetti { display: none; }
+  .wf__viewport { animation: none !important; }
   .snake__head, .twinkle, .token__bob { animation: none !important; }
   .journey__sleigh img { animation: none !important; }
   .journey__sleigh, .journey__row::after { transition: none !important; }

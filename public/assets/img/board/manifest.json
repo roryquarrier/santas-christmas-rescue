@@ -118,5 +118,12 @@
       0
     ],
     "opaqueFraction": 0.529
+  },
+  "wheres-elf-scene": {
+    "file": "../wheres-elf-scene.png",
+    "width": 1536,
+    "height": 1024,
+    "aspect": 1.5,
+    "mode": "RGB"
   }
 }
