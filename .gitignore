@@ -6,3 +6,5 @@ tsconfig.tsbuildinfo
 .vite
 scripts/_tracker_raw/
 assets-raw/
+.brief-*.md
+.opus-*.md
