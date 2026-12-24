@@ -7,7 +7,9 @@
  *   GET  /api/ask-parents                                    → { confirmed: boolean }
  */
 
-export const ASK_PARENTS_URL = '/api/ask-parents';
+/** Absolute Worker URL — GitHub Pages can't serve an API, so the ask-parents
+ *  backend runs on Cloudflare Workers (CORS is open on the worker). */
+export const ASK_PARENTS_URL = 'https://santa-rescue-api.roryquarrier.workers.dev/api/ask-parents';
 
 /** Poll every 5s, give up after 40 tries (~3⅓ minutes) and offer "check again". */
 export const POLL_INTERVAL_MS = 5000;

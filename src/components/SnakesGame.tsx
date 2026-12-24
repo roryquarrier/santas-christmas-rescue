@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import Board, { HOP_MS, JUMP_LEAD_MS, JUMP_TRAVEL_MS, type JumpAnim } from './Board';
 import Dice from './Dice';
 import { img, hideOnError } from './Illo';
-import { reducer, initialState, type GameState } from '../game/logic';
+import { reducer, initialState, diceTotal, type GameState } from '../game/logic';
 
 export interface GamePlayer {
   name: string;
@@ -19,6 +19,8 @@ interface Props {
 const STEP_MS = HOP_MS + 20;
 /** Ladder climb / snake slide, plus a beat to settle (wobble / sparkle) before moving on. */
 const JUMP_MS = JUMP_LEAD_MS + JUMP_TRAVEL_MS + 120;
+/** How far the small "Jump ahead" button moves the current player. */
+const JUMP_AHEAD = 10;
 
 export default function SnakesGame({ players, onWin }: Props) {
   const [state, setState] = useState<GameState>(() =>
@@ -54,15 +56,24 @@ export default function SnakesGame({ players, onWin }: Props) {
     timers.current.push(window.setTimeout(done, total * STEP_MS + 80));
   };
 
-  const roll = () => {
-    if (state.phase !== 'roll') return;
-    const next = reducer(state, { type: 'ROLL' });
+  /** Shared tail of a roll / jump-ahead: hop to the target, then resolve the landing. */
+  const startMove = (next: GameState) => {
+    if (next === state) return;
     setState(next);
-    const dice = next.dice ?? 1;
     setBanner(null);
     const startSq = current.square;
     // No bounce-back: reaching or passing 100 stops on 100 (and wins).
-    animateTo(startSq, Math.min(startSq + dice, 100), () => send({ type: 'LANDED' }));
+    animateTo(startSq, Math.min(startSq + (next.move ?? 0), 100), () => send({ type: 'LANDED' }));
+  };
+
+  const roll = () => {
+    if (state.phase !== 'roll') return;
+    startMove(reducer(state, { type: 'ROLL' }));
+  };
+
+  const jumpAhead = () => {
+    if (state.phase !== 'roll') return;
+    startMove(reducer(state, { type: 'JUMP_AHEAD', amount: JUMP_AHEAD }));
   };
 
   /** When LANDED resolves a snake/ladder, show the slide/climb then settle. */
@@ -162,14 +173,26 @@ export default function SnakesGame({ players, onWin }: Props) {
           disabled={state.phase !== 'roll'}
           aria-label="Roll the dice"
         >
-          <Dice value={state.dice} rolling={state.phase === 'rolling'} />
+          <span className="dice-pair">
+            <Dice value={state.dice ? state.dice[0] : null} rolling={state.phase === 'rolling'} />
+            <Dice value={state.dice ? state.dice[1] : null} rolling={state.phase === 'rolling'} />
+          </span>
           <span className="btn__label">
             {state.phase === 'roll'
               ? `Roll for ${current.name}`
               : state.dice
-                ? `Rolled ${state.dice}`
+                ? `Rolled ${diceTotal(state.dice)}`
                 : 'Rolling'}
           </span>
+        </button>
+
+        <button
+          className="btn btn--jump"
+          onClick={jumpAhead}
+          disabled={state.phase !== 'roll'}
+          aria-label={`Jump ahead ${JUMP_AHEAD} squares`}
+        >
+          {`Jump ahead +${JUMP_AHEAD}`}
         </button>
 
         <p className="status-line" aria-live="polite">

@@ -62,8 +62,19 @@ export function coordsToSquare(row: number, col: number): number {
   return row * GRID + c + 1;
 }
 
-export function rollDice(): number {
-  return 1 + Math.floor(Math.random() * 6);
+/** A pair of dice faces, each 1..6. The move is their sum (2..12). */
+export type DicePair = [number, number];
+
+/** Roll TWO dice: first die, then second (two Math.random() calls, in that order). */
+export function rollDice(): DicePair {
+  const a = 1 + Math.floor(Math.random() * 6);
+  const b = 1 + Math.floor(Math.random() * 6);
+  return [a, b];
+}
+
+/** Total shown on a pair of dice — this is how far the player moves. */
+export function diceTotal(dice: DicePair | null): number {
+  return dice ? dice[0] + dice[1] : 0;
 }
 
 export type JumpKind = 'ladder' | 'snake' | null;
@@ -105,7 +116,9 @@ export interface GameState {
   players: [Player, Player];
   current: 0 | 1;
   phase: Phase;
-  dice: number | null;
+  dice: DicePair | null;
+  /** How far the current player is moving this turn (dice sum, or a jump-ahead amount). */
+  move: number | null;
   lastLand: LandResult | null;
   winner: number | null;
   turns: number;
@@ -113,6 +126,7 @@ export interface GameState {
 
 export type Action =
   | { type: 'ROLL' }
+  | { type: 'JUMP_AHEAD'; amount: number }
   | { type: 'LANDED' }
   | { type: 'NEXT_TURN' }
   | { type: 'RESET' };
@@ -128,6 +142,7 @@ export function initialState(players: [Player, Player] = DEFAULT_PLAYERS): GameS
     current: 0,
     phase: 'roll',
     dice: null,
+    move: null,
     lastLand: null,
     winner: null,
     turns: 0,
@@ -139,12 +154,19 @@ export function reducer(state: GameState, action: Action): GameState {
     case 'ROLL': {
       if (state.phase !== 'roll') return state;
       const dice = rollDice();
-      return { ...state, phase: 'rolling', dice, turns: state.turns + 1 };
+      return { ...state, phase: 'rolling', dice, move: diceTotal(dice), turns: state.turns + 1 };
+    }
+    case 'JUMP_AHEAD': {
+      // A jump-ahead is the player's whole turn: same landing pipeline, then NEXT_TURN.
+      if (state.phase !== 'roll') return state;
+      const amount = Math.max(0, Math.floor(action.amount));
+      if (amount === 0) return state;
+      return { ...state, phase: 'moving', dice: null, move: amount, turns: state.turns + 1 };
     }
     case 'LANDED': {
       if (state.phase !== 'rolling' && state.phase !== 'moving') return state;
       const p = state.players[state.current];
-      const land = resolveLanding(p.square, state.dice ?? 0, CHRISTMAS_BOARD);
+      const land = resolveLanding(p.square, state.move ?? 0, CHRISTMAS_BOARD);
       const players = state.players.map((pl, i) =>
         i === state.current ? { ...pl, square: land.final } : pl,
       ) as [Player, Player];
@@ -163,6 +185,7 @@ export function reducer(state: GameState, action: Action): GameState {
         current: state.current === 0 ? 1 : 0,
         phase: 'roll',
         dice: null,
+        move: null,
         lastLand: null,
       };
     }

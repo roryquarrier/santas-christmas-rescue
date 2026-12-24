@@ -1,5 +1,8 @@
 // Gameplay test: drive the real built site through several turns via CDP and
 // verify the reducer + animation chain advances correctly.
+// Two dice now: each roll shows two faces (1..6) and moves their sum (2..12), so
+// where a roll is forced the Math.random override must supply two faces per roll
+// (first die, then second). This test rolls for real, so it only checks invariants.
 import { spawn } from 'node:child_process';
 import { mkdirSync, cpSync } from 'node:fs';
 
@@ -35,6 +38,7 @@ try {
   await evalJs(`document.querySelector('.btn--primary').click()`);
   await sleep(800);
   log('STEP intro→game:', await evalJs(`!!document.querySelector('.btn--roll') ? 'OK roll button present' : 'FAIL'`));
+  log('DICE in roll button:', await evalJs(`document.querySelectorAll('.btn--roll .dice').length`), '(expect 2)');
 
   const chipState = () => evalJs(`[...document.querySelectorAll('.player-chip')].map(c => c.querySelector('.player-chip__name').textContent + ':' + c.querySelector('.player-chip__sq').textContent + (c.classList.contains('is-current') ? '*' : '')).join(' | ')`);
   const noteText = () => evalJs(`document.querySelector('.board-note')?.textContent ?? '(no note)'`);
@@ -46,6 +50,35 @@ try {
   const fails = [];
   let lastCurrent = -1;
   const parseChips = (s) => s.split(' | ').map((c) => { const [name, rest] = c.split(':'); return { name, sq: rest.replace('*', ''), cur: rest.endsWith('*') }; });
+
+  // 1b. Two dice must render side by side inside the roll button.
+  const diceCount = await evalJs(`document.querySelectorAll('.btn--roll .dice').length`);
+  if (diceCount !== 2) fails.push(`expected 2 dice in the roll button, got ${diceCount}`);
+
+  // 1c. "Jump ahead +10": small secondary button, same landing pipeline, ends the turn.
+  if (!(await evalJs(`!!document.querySelector('.btn--jump')`))) {
+    fails.push('jump-ahead button missing');
+  } else {
+    const jLabel = await evalJs(`document.querySelector('.btn--jump').textContent`);
+    const jAria = await evalJs(`document.querySelector('.btn--jump').getAttribute('aria-label')`);
+    const beforeJump = await chipState();
+    const jIdx = parseChips(beforeJump).findIndex((c) => c.cur);
+    await evalJs(`document.querySelector('.btn--jump').click()`);
+    await sleep(300);
+    const disabledMid = await evalJs(`document.querySelector('.btn--jump').disabled`);
+    for (let w = 0; w < 60; w++) { await sleep(250); if (await evalJs(`!document.querySelector('.btn--roll').disabled`)) break; }
+    const afterJump = await chipState();
+    const jChips = parseChips(afterJump);
+    log(`JUMP AHEAD ("${jLabel}" / aria="${jAria}"): ${beforeJump}  →  ${afterJump}`);
+    const disabledAfter = await evalJs(`document.querySelector('.btn--jump').disabled`);
+    if (jAria !== 'Jump ahead 10 squares') fails.push(`jump ahead: aria-label is "${jAria}"`);
+    if (!/Jump ahead \+10/.test(jLabel)) fails.push(`jump ahead: label is "${jLabel}"`);
+    if (!disabledMid) fails.push('jump ahead: button stayed enabled during the move');
+    if (jChips[jIdx].sq !== '10') fails.push(`jump ahead: expected square 10 from Start, got "${jChips[jIdx].sq}"`);
+    if (jChips.findIndex((c) => c.cur) === jIdx) fails.push('jump ahead: turn should pass to the other player');
+    if (disabledAfter) fails.push('jump ahead: button should be enabled for the next player');
+  }
+
   for (let i = 0; i < 30; i++) {
     const enabled = await evalJs(`!document.querySelector('.btn--roll').disabled`);
     if (!enabled) { log(`  turn ${i}: roll button disabled unexpectedly — waiting`); await sleep(1500); }
@@ -79,10 +112,13 @@ try {
       if (lastCurrent !== -1 && nowCur === lastCurrent) fails.push(`turn ${turns}: same player twice`);
     }
     lastCurrent = nowCur;
-    // the moving player's square must have changed OR they bounced back to the same square (only possible with roll 6 from 94..99 range) — flag "no move" only if no win and square identical with roll < 6
+    // sum of two dice is always 2..12
+    if (rolled < 2 || rolled > 12) fails.push(`turn ${turns}: roll total ${rolled} outside 2..12`);
+    // The mover's square must change — no bounce-back, so every roll moves you — unless a
+    // tinsel tangle drops them back onto the square they started from (e.g. 6 +10 → 16 → 6).
     const moverBefore = Number(parseChips(before)[curIdx].sq === '•' || parseChips(before)[curIdx].sq === 'Start' ? 0 : parseChips(before)[curIdx].sq);
     const moverAfter = chips[curIdx].sq === '•' || chips[curIdx].sq === 'Start' ? 0 : Number(chips[curIdx].sq);
-    if (moverAfter === moverBefore && rolled < 6) fails.push(`turn ${turns}: ${chips[curIdx].name} didn't move (roll ${rolled}, ${moverBefore}→${moverAfter})`);
+    if (moverAfter === moverBefore && !/[Tt]insel tangle/.test(status)) fails.push(`turn ${turns}: ${chips[curIdx].name} didn't move (roll ${rolled}, ${moverBefore}→${moverAfter})`);
 
     if (!ok) stuck++;
     if (await evalJs(`!!document.querySelector('.win-banner')`)) { log('WIN reached at turn', turns); break; }

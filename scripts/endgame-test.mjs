@@ -1,5 +1,5 @@
 // Endgame test: force dice via Math.random override so a player rolls PAST 100
-// (97 + 6), verify they land on 100 and win immediately (no bounce-back),
+// (97 + 6, as two faces 3+3), verify they land on 100 and win immediately (no bounce-back),
 // and that the win → elf-video transition fires.
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -33,36 +33,35 @@ try {
 
   await evalJs(`document.querySelector('.btn--primary').click()`); await sleep(600);
 
-  // Load a scripted dice queue we control: window.__dice = [...]; Math.random returns (d-1)/6 exactly.
-  await evalJs(`window.__dice = []; Math.random = () => (window.__dice.length ? window.__dice.shift() : 1) === 0 ? 0 : 0; `);
-  // simpler: override rollDice's randomness with a queue returning a fixed fraction
+  // Two dice now: each roll consumes TWO Math.random() calls (first die, then second).
+  // The queue holds individual FACES (1..6); Math.random returns (face - 1) / 6 exactly-ish.
   await evalJs(`
     window.__q = [];
     Math.random = () => { const d = window.__q.length ? window.__q.shift() : 1; return (d - 1) / 6 + 0.001; };
   `);
-  log('Math.random overridden. Initial:', await chipSq());
+  log('Math.random overridden (two faces per roll). Initial:', await chipSq());
 
-  const playTurn = async (roll) => {
-    await evalJs(`window.__q = [${roll}]`);
+  /** playTurn([a, b]) — queue two faces; the player moves a + b. */
+  const playTurn = async ([a, b]) => {
+    await evalJs(`window.__q = [${a}, ${b}]`);
     const who = await curName();
     const before = await chipSq();
     await evalJs(`document.querySelector('.btn--roll').click()`);
     for (let w = 0; w < 80; w++) { await sleep(250); if (await evalJs(`!document.querySelector('.btn--roll').disabled || !!document.querySelector('.win-banner')`)) break; }
     const after = await chipSq();
-    log(`  ${who} rolls ${roll}: ${before} → ${after}  "${await status()}"`);
+    log(`  ${who} rolls ${a}+${b}=${a + b}: ${before} → ${after}  "${await status()}"`);
     return { who, before, after };
   };
 
-  // Plan: get Clemmy to 97, then roll 6 → 103 ≥ 100 → lands on 100 and wins (no bounce-back).
-  // From Start: Clemmy rolls 1 → ladder to 38. Then rolls to reach 97.
-  // 38 + 5 = 43, +6 = 49 (snake 49→11!) avoid. Use: 38 →(2)40 →(3)43 →(4)47 (snake 47→26!) avoid.
-  // Safer path from 38: +2=40, +2=42, +2=44, +2=46, +2=48, +2=50, +3=53, +5=58, +5=63, +5=68, +5=73, +5=78, +5=83, +5=88, +5=93 (snake 93→73!) avoid.
-  // Use: ...88, +3=91, +4=95 (snake 95→75) avoid. 88 → +2=90, +4=94, +4=98. Good.
-  const clemmyPath = [1, 2, 2, 2, 2, 2, 2, 3, 5, 5, 5, 5, 5, 5, 5, 2, 4, 3]; // ends at 97
-  // Teddy: just roll 1s (Start→1→ladder 38! → 39 → 40 ...). Fine, he'll trail.
+  // Plan: get Clemmy to 97, then roll 6 (3+3) → 103 ≥ 100 → lands on 100 and wins (no bounce-back).
+  // Totals are now 2..12, so the path is shorter; each total is written as two faces.
+  // Start →(6+6)12 →(5+5)22 →(3+3)28 → candy cane 28→84 →(3+3)90 →(3+4)97.
+  // Squares touched (12, 22, 28→84, 90, 97) dodge every other snake/ladder mouth.
+  const clemmyPath = [[6, 6], [5, 5], [3, 3], [3, 3], [3, 4]]; // ends at 97
+  // Teddy: 5 (2+3) every turn → 5, 10, 15, 20, 25 — all clean squares, so he just trails.
   for (let i = 0; i < clemmyPath.length; i++) {
     await playTurn(clemmyPath[i]);  // Clemmy
-    await playTurn(1); // Teddy, so it's Clemmy's turn again
+    await playTurn([2, 3]); // Teddy, so it's Clemmy's turn again
   }
   log('Clemmy should be at 97 now:', await chipSq(), '| current:', await curName());
 
@@ -71,8 +70,8 @@ try {
   const whoW = await curName();
   if (beforeW !== 97) fails.push(`overshoot precondition: Clemmy not at 97 (at ${beforeW})`);
   if (whoW !== 'Clemmy') fails.push(`overshoot precondition: expected Clemmy's turn, got ${whoW}`);
-  log('Win attempt: Clemmy at', beforeW, 'rolls 6 (97 + 6 = 103 ≥ 100)');
-  await playTurn(6);
+  log('Win attempt: Clemmy at', beforeW, 'rolls 3+3=6 (97 + 6 = 103 ≥ 100)');
+  await playTurn([3, 3]);
   const [cAfter] = (await chipSq()).split(',').map(Number);
   const bannerShown = await evalJs(`!!document.querySelector('.win-banner')`);
   const winText = await evalJs(`document.querySelector('.win-banner strong')?.textContent ?? ''`);
