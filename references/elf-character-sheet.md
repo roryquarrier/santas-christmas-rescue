@@ -1,10 +1,10 @@
-# Tinsel the Elf — character sheet
+# Elfie the Elf — character sheet
 
-> **Single source of truth** for every Tinsel asset: video prompts, image regenerations, site sprites (`tinsel-elf.png`, `token-elf.png`) and the "Find the elf" puzzle. If a new asset disagrees with this sheet, the sheet wins.
+> **Single source of truth** for every Elfie asset: video prompts, image regenerations, site sprites (`elfie-elf.png`, `token-elf.png`) and the "Find the elf" puzzle. If a new asset disagrees with this sheet, the sheet wins.
 
 **References:** `assets-raw/elf-front.jpg`, `elf-face.jpg`, `elf-back.jpg` · **Background plate:** `assets-raw/elf-background.jpg`
 
-**1. Identity:** Tinsel the Elf (he/him), Santa's helper. He gives the mission and asks **Clemmie** (C-L-E-M-M-I-E, never "Clemmy") and **Teddy** for help. Always friendly; never scary or sarcastic.
+**1. Identity:** Elfie the Elf (he/him), Santa's helper. He gives the mission and asks **Clemmie** (C-L-E-M-M-I-E, never "Clemmy") and **Teddy** for help. Always friendly; never scary or sarcastic.
 
 **2. Art style:** Chibi cartoon, children's-storybook look, flat vector-like shading with soft edges. It must sit comfortably next to the existing art in `public/assets/img/*.png`. Not photoreal, not plastic 3D, not detailed anime, not painterly.
 
@@ -31,6 +31,6 @@ Approximate palette: green `#3FA34D`, red `#D62F2F`, white `#FFFFFF`, hair `#8A5
 
 **6. Voice and mannerisms:** Bright, youthful voice with a gentle British accent, in UK English with short sentences. Clemmie = "CLEM-ee", Teddy = "TED-ee". He waves excitedly, bounces on his toes, puts his hands to his cheeks for "Oh no!", points to the camera for "your help", and tilts his head so the hat tip wobbles. Catch-phrases: "Oh no!", "Hooray!", "You did it!"
 
-**7. Background plate:** Hand-painted anime-style scene, peaceful and open, muted pastel colours, soft daylight. Tinsel stands lower-centre. No text or watermarks.
+**7. Background plate (`assets-raw/elf-background.jpg`, 1600×1200, real photo):** the family's own fireplace at Christmas — pale chimney breast in soft evening lamplight, chunky pale-oak mantel beam with a pine garland (pine cones, red berries, deep-red ribbon bow), gold star stocking holders at each end, two red felt stockings below (reindeer on the left; snowman + "LET IT SNOW" cuff on the right), white-framed mirror above, black wood-burning stove in the recess, grey lampshade edge far right. Elfie's spot: **sitting on the mantel beam, centre, just in front of the garland, legs dangling above the stockings.** The photo's own "LET IT SNOW" lettering is fine; never add new text.
 
 **8. Never do:** change outfit colours, use solid-colour tights, remove or shrink the ears, use realistic or adult proportions or detailed anime eyes, add props or extra characters, add text or watermarks, or misspell Clemmie.

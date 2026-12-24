@@ -3,6 +3,7 @@ import SnakesGame, { type GamePlayer } from './components/SnakesGame';
 import AskParents from './components/AskParents';
 import SantaCall from './components/SantaCall';
 import SantaTracker from './components/SantaTracker';
+import WheresElf from './components/WheresElf';
 import Illo, { asset, img, hideOnError } from './components/Illo';
 import { saveAskPhase } from './game/api';
 import {
@@ -93,11 +94,11 @@ export default function App() {
         {step === 'elf-video' && (
           <VideoGate
             key="elf"
-            art={{ name: 'tinsel-elf.png', alt: 'Tinsel the Elf, waving hello', kind: 'figure' }}
-            title="A message from Tinsel the Elf"
+            art={{ name: 'tinsel-elf.png', alt: 'Elfie the Elf, waving hello', kind: 'figure' }}
+            title="A message from Elfie the Elf"
             video="assets/videos/elf-intro.mp4"
-            fallbackText="Tinsel has a very important message. The video is on its way."
-            cta="We're ready. Where's Tinsel?"
+            fallbackText="Elfie has a very important message. The video is on its way."
+            cta="We're ready. Where's Elfie?"
             onCta={() => {
               complete('elf-video');
               go('wheres-elf');
@@ -106,17 +107,9 @@ export default function App() {
         )}
 
         {step === 'wheres-elf' && (
-          <VideoGate
+          <WheresElf
             key="find"
-            art={{
-              name: 'magnifier.png',
-              alt: 'A magnifying glass on a snowy windowsill, showing a green elf hat poking out of the snow',
-              kind: 'scene',
-            }}
-            title="Where's Elf?"
-            fallbackText="Tinsel is hiding somewhere in the Christmas scene. Can you spot the pointy green hat?"
-            cta="We found Tinsel!"
-            onCta={() => {
+            onDone={() => {
               complete('wheres-elf');
               go('parents-video');
             }}
@@ -191,7 +184,7 @@ function Snowfall() {
 const TRAIL_LABELS: Record<StepId, string> = {
   intro: 'Start',
   snakes: 'Game',
-  'elf-video': 'Tinsel',
+  'elf-video': 'Elfie',
   'wheres-elf': 'Find',
   'parents-video': 'Letter',
   'santa-call': 'Santa',

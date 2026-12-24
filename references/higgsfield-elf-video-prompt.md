@@ -1,4 +1,4 @@
-# Higgsfield — Tinsel the Elf video prompt
+# Higgsfield — Elfie the Elf video prompt
 
 ### 1. Upload these reference images
 | Slot | File | Purpose |
@@ -12,14 +12,14 @@
 
 ### 2. Main prompt
 ```
-A short, single-shot animated clip of Tinsel the Elf, matching the uploaded character reference images exactly. Chibi cartoon elf in a clean, flat, vector-like children's-storybook style with soft-edged shading. Child-like proportions: head about one third of his total height, short arms and legs, compact body. Fair, light peachy skin; warm brown short-to-medium hair framing his face; prominent pointed elf ears sticking out sideways; simple dark dot eyes, small happy smile, light rosy cheeks. He wears a mid-bright leaf-green tunic to mid-thigh, a dark brown leather belt with a light-coloured buckle, red-and-white candy-cane striped tights, green curled-toe elf boots to mid-calf, and a tall pointed green hat with a slight droop at the tip and red trim and a red pom-pom.
+A short, single-shot animated clip of Elfie the Elf, matching the uploaded character reference images exactly. Chibi cartoon elf in a clean, flat, vector-like children's-storybook style with soft-edged shading. Child-like proportions: head about one third of his total height, short arms and legs, compact body. Fair, light peachy skin; warm brown short-to-medium hair framing his face; prominent pointed elf ears sticking out sideways; simple dark dot eyes, small happy smile, light rosy cheeks. He wears a mid-bright leaf-green tunic to mid-thigh, a dark brown leather belt with a light-coloured buckle, red-and-white candy-cane striped tights, green curled-toe elf boots to mid-calf, and a tall pointed green hat with a slight droop at the tip and red trim and a red pom-pom.
 
-Setting: the uploaded hand-painted anime-style background plate, unchanged — a peaceful open scene in a muted pastel palette with soft, diffuse natural daylight. Tinsel stands in the lower centre of the frame. Soft, slow snowfall drifts through the air with tiny twinkling sparkles.
+Setting: the uploaded hand-painted anime-style background plate, unchanged — a peaceful open scene in a muted pastel palette with soft, diffuse natural daylight. Elfie stands in the lower centre of the frame. Soft, slow snowfall drifts through the air with tiny twinkling sparkles.
 
-Action: Tinsel spots the camera, bounces on his toes and waves excitedly with one hand, hat tip wobbling. Then he looks straight into the lens and speaks warmly to the viewer, with natural lip-sync and lively, friendly gestures — hands to his cheeks on "Oh no!", then opening his hands towards the camera when he says the children's names.
+Action: Elfie spots the camera, bounces on his toes and waves excitedly with one hand, hat tip wobbling. Then he looks straight into the lens and speaks warmly to the viewer, with natural lip-sync and lively, friendly gestures — hands to his cheeks on "Oh no!", then opening his hands towards the camera when he says the children's names.
 
-Dialogue (Tinsel, bright youthful voice, gentle British accent, cheerful and clear):
-"Hello! I'm Tinsel the Elf! Oh no — Santa's sleigh has broken down! Clemmie and Teddy, I need your help to save Christmas!"
+Dialogue (Elfie, bright youthful voice, gentle British accent, cheerful and clear):
+"Hello! I'm Elfie the Elf! Oh no — Santa's sleigh has broken down! Clemmie and Teddy, I need your help to save Christmas!"
 
 Camera: begins as a mid-shot (head to knees) and makes a gentle, slow push-in towards a medium close-up across the whole clip. Slight, warm handheld drift. One continuous take, no cuts.
 
@@ -34,8 +34,8 @@ extra characters, other people, Santa on screen, animals, duplicate elf, text, s
 ### 4. Timing guide (≈ 10 s)
 | Time | Beat | Camera |
 |---|---|---|
-| 0.0–1.5 s | Tinsel notices the camera, bounces, waves excitedly | Mid-shot, push-in starts |
-| 1.5–3.5 s | "Hello! I'm Tinsel the Elf!" | Slow push-in continues |
+| 0.0–1.5 s | Elfie notices the camera, bounces, waves excitedly | Mid-shot, push-in starts |
+| 1.5–3.5 s | "Hello! I'm Elfie the Elf!" | Slow push-in continues |
 | 3.5–6.0 s | "Oh no — Santa's sleigh has broken down!" (hands to cheeks) | Slow push-in |
 | 6.0–9.5 s | "Clemmie and Teddy, I need your help to save Christmas!" (open hands to camera) | Ends at medium close-up |
 | 9.5–10 s | Hopeful smile, holds the look | Settle |
@@ -43,7 +43,7 @@ extra characters, other people, Santa on screen, animals, duplicate elf, text, s
 The script is **22 words** (about 8 s of speech).
 
 **If the model is limited to 5–6 s,** use this shorter 14-word line and leave out the opening wave:
-> "Hi, I'm Tinsel the Elf! Santa's sleigh is broken — Clemmie and Teddy, please help!"
+> "Hi, I'm Elfie the Elf! Santa's sleigh is broken — Clemmie and Teddy, please help!"
 
 ### 5. Pronunciation and spelling check
 - **Clemmie** is spelt C-L-E-M-M-I-E and said "CLEM-ee". Never "Clemmy".

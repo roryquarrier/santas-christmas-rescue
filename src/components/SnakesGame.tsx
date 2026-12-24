@@ -87,7 +87,7 @@ export default function SnakesGame({ players, onWin }: Props) {
         ? `${current.name} reached Santa!`
         : land.jump === 'ladder'
           ? `Candy cane! ${current.name} climbs up to ${land.final}.`
-          : `Tinsel tangle! ${current.name} slides down to ${land.final}.`,
+          : `Elfie tangle! ${current.name} slides down to ${land.final}.`,
     );
     clearTimers();
     timers.current.push(
