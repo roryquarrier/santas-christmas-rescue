@@ -736,28 +736,6 @@ button { cursor: pointer; }
 /* Two dice, side by side, inside the roll button. */
 .dice-pair { flex: 0 0 auto; display: flex; align-items: center; gap: 7px; }
 
-/* Small secondary shortcut under the big gold roll button. */
-.btn--jump {
-  --btn-bg: var(--cream);
-  --btn-edge: var(--cream-3);
-  --btn-fg: var(--ink);
-  align-self: center;
-  min-height: 0;
-  padding: 7px 14px;
-  border-width: 2px;
-  border-radius: 999px;
-  font-size: 14px;
-  font-weight: 800;
-  box-shadow: 0 3px 0 var(--btn-edge);
-  max-width: 100%;
-  gap: 6px;
-  text-align: center;
-}
-.btn--jump:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 var(--btn-edge); }
-@media (hover: hover) {
-  .btn--jump:hover:not(:disabled) { --btn-bg: var(--cream-2); }
-}
-
 .dice {
   flex: 0 0 auto;
   display: grid;

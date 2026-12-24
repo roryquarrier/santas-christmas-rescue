@@ -103,7 +103,8 @@ export function resolveLanding(start: number, roll: number, board: BoardDefiniti
   return { final: landed, jump: null, jumpTo: null, won: landed === BOARD_SIZE };
 }
 
-export type Phase = 'roll' | 'rolling' | 'moving' | 'jumping' | 'landed' | 'won';
+/** 'won-together': one player reached 100, so BOTH players go to 100 and win as a team. */
+export type Phase = 'roll' | 'rolling' | 'jumping' | 'landed' | 'won-together';
 
 export interface Player {
   name: string;
@@ -117,17 +118,18 @@ export interface GameState {
   current: 0 | 1;
   phase: Phase;
   dice: DicePair | null;
-  /** How far the current player is moving this turn (dice sum, or a jump-ahead amount). */
+  /** How far the current player is moving this turn (the dice sum). */
   move: number | null;
   lastLand: LandResult | null;
+  /** Who reached 100 first (the partner then joins them on 100). */
   winner: number | null;
   turns: number;
 }
 
 export type Action =
   | { type: 'ROLL' }
-  | { type: 'JUMP_AHEAD'; amount: number }
   | { type: 'LANDED' }
+  | { type: 'JOIN_TOGETHER' }
   | { type: 'NEXT_TURN' }
   | { type: 'RESET' };
 
@@ -156,27 +158,27 @@ export function reducer(state: GameState, action: Action): GameState {
       const dice = rollDice();
       return { ...state, phase: 'rolling', dice, move: diceTotal(dice), turns: state.turns + 1 };
     }
-    case 'JUMP_AHEAD': {
-      // A jump-ahead is the player's whole turn: same landing pipeline, then NEXT_TURN.
-      if (state.phase !== 'roll') return state;
-      const amount = Math.max(0, Math.floor(action.amount));
-      if (amount === 0) return state;
-      return { ...state, phase: 'moving', dice: null, move: amount, turns: state.turns + 1 };
-    }
     case 'LANDED': {
-      if (state.phase !== 'rolling' && state.phase !== 'moving') return state;
+      if (state.phase !== 'rolling') return state;
       const p = state.players[state.current];
       const land = resolveLanding(p.square, state.move ?? 0, CHRISTMAS_BOARD);
       const players = state.players.map((pl, i) =>
         i === state.current ? { ...pl, square: land.final } : pl,
       ) as [Player, Player];
+      // Cooperative finish: reaching 100 starts 'won-together'; the partner joins via JOIN_TOGETHER.
       return {
         ...state,
         players,
         lastLand: land,
-        phase: land.won ? 'won' : land.jump ? 'jumping' : 'landed',
+        phase: land.won ? 'won-together' : land.jump ? 'jumping' : 'landed',
         winner: land.won ? state.current : null,
       };
+    }
+    case 'JOIN_TOGETHER': {
+      // The partner jumps up to 100 too — both players finish on 100 and win as a team.
+      if (state.phase !== 'won-together') return state;
+      const players = state.players.map((pl) => ({ ...pl, square: BOARD_SIZE })) as [Player, Player];
+      return { ...state, players };
     }
     case 'NEXT_TURN': {
       if (state.phase !== 'landed' && state.phase !== 'jumping') return state;

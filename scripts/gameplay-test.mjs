@@ -55,28 +55,9 @@ try {
   const diceCount = await evalJs(`document.querySelectorAll('.btn--roll .dice').length`);
   if (diceCount !== 2) fails.push(`expected 2 dice in the roll button, got ${diceCount}`);
 
-  // 1c. "Jump ahead +10": small secondary button, same landing pipeline, ends the turn.
-  if (!(await evalJs(`!!document.querySelector('.btn--jump')`))) {
-    fails.push('jump-ahead button missing');
-  } else {
-    const jLabel = await evalJs(`document.querySelector('.btn--jump').textContent`);
-    const jAria = await evalJs(`document.querySelector('.btn--jump').getAttribute('aria-label')`);
-    const beforeJump = await chipState();
-    const jIdx = parseChips(beforeJump).findIndex((c) => c.cur);
-    await evalJs(`document.querySelector('.btn--jump').click()`);
-    await sleep(300);
-    const disabledMid = await evalJs(`document.querySelector('.btn--jump').disabled`);
-    for (let w = 0; w < 60; w++) { await sleep(250); if (await evalJs(`!document.querySelector('.btn--roll').disabled`)) break; }
-    const afterJump = await chipState();
-    const jChips = parseChips(afterJump);
-    log(`JUMP AHEAD ("${jLabel}" / aria="${jAria}"): ${beforeJump}  →  ${afterJump}`);
-    const disabledAfter = await evalJs(`document.querySelector('.btn--jump').disabled`);
-    if (jAria !== 'Jump ahead 10 squares') fails.push(`jump ahead: aria-label is "${jAria}"`);
-    if (!/Jump ahead \+10/.test(jLabel)) fails.push(`jump ahead: label is "${jLabel}"`);
-    if (!disabledMid) fails.push('jump ahead: button stayed enabled during the move');
-    if (jChips[jIdx].sq !== '10') fails.push(`jump ahead: expected square 10 from Start, got "${jChips[jIdx].sq}"`);
-    if (jChips.findIndex((c) => c.cur) === jIdx) fails.push('jump ahead: turn should pass to the other player');
-    if (disabledAfter) fails.push('jump ahead: button should be enabled for the next player');
+  // 1c. The old jump-ahead shortcut is gone: only the dice move players now.
+  if (await evalJs(`!!document.querySelector('.btn--jump') || /jump ahead/i.test(document.body.textContent)`)) {
+    fails.push('jump-ahead button/text should no longer exist');
   }
 
   for (let i = 0; i < 30; i++) {

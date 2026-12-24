@@ -1,6 +1,6 @@
 // Endgame test: force dice via Math.random override so a player rolls PAST 100
-// (97 + 6, as two faces 3+3), verify they land on 100 and win immediately (no bounce-back),
-// and that the win → elf-video transition fires.
+// (97 + 6, as two faces 3+3), verify they land on 100 (no bounce-back), that BOTH players
+// then finish on 100 and win together, and that the win → elf-video transition fires.
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 
@@ -72,13 +72,15 @@ try {
   if (whoW !== 'Clemmie') fails.push(`overshoot precondition: expected Clemmie's turn, got ${whoW}`);
   log('Win attempt: Clemmie at', beforeW, 'rolls 3+3=6 (97 + 6 = 103 ≥ 100)');
   await playTurn([3, 3]);
-  const [cAfter] = (await chipSq()).split(',').map(Number);
+  // Cooperative finish: Clemmie reaches 100, Teddy jumps up to join her, and they win together.
+  const [cAfter, tAfter] = (await chipSq()).split(',').map(Number);
   const bannerShown = await evalJs(`!!document.querySelector('.win-banner')`);
   const winText = await evalJs(`document.querySelector('.win-banner strong')?.textContent ?? ''`);
   if (cAfter !== 100) fails.push(`overshoot: expected Clemmie on 100, got ${cAfter} (bounced?)`);
+  if (tAfter !== 100) fails.push(`win together: expected Teddy on 100 too, got ${tAfter}`);
   if (!bannerShown) fails.push('overshoot: win banner not shown after rolling past 100');
-  if (!/Clemmie/.test(winText)) fails.push(`overshoot: win banner should name Clemmie, got "${winText}"`);
-  log((cAfter === 100 && bannerShown ? 'OVERSHOOT WIN OK' : 'OVERSHOOT WIN FAIL'), `— ${beforeW} + 6 = 103 → ${cAfter} | banner: "${winText}"`);
+  if (winText !== 'Clemmie and Teddy win together!') fails.push(`win together: banner should read "Clemmie and Teddy win together!", got "${winText}"`);
+  log((cAfter === 100 && tAfter === 100 && bannerShown ? 'OVERSHOOT WIN TOGETHER OK' : 'OVERSHOOT WIN TOGETHER FAIL'), `— ${beforeW} + 6 = 103 → Clemmie ${cAfter}, Teddy ${tAfter} | banner: "${winText}"`);
 
   // watch for .gate (elf video) appearing, and poll the step in localStorage
   let gateSeen = 0, lastStep = '';
