@@ -425,6 +425,8 @@ export interface BoardProps {
   players: [Player, Player];
   /** Square the moving token is animating to (visual only). */
   visualSquare: { player: 0 | 1; square: number } | null;
+  /** Both tokens animating at once (the "Everyone wins!" glide) — overrides visualSquare. */
+  glideBoth?: [number, number] | null;
   /** Last land, for highlighting the jump. */
   lastLand: LandResult | null;
   /** Ladder climb / snake slide to animate. */
@@ -440,6 +442,7 @@ export interface BoardProps {
 export default function Board({
   players,
   visualSquare,
+  glideBoth = null,
   lastLand,
   jump = null,
   celebrate = false,
@@ -488,6 +491,7 @@ export default function Board({
   }, [celebrate, addBurst, cell]);
 
   const tokenSquare = (idx: 0 | 1) => {
+    if (glideBoth) return glideBoth[idx];
     if (visualSquare && visualSquare.player === idx) return visualSquare.square;
     return players[idx].square;
   };
@@ -503,7 +507,7 @@ export default function Board({
     ? lastLand.jump === 'ladder' ? lastLand.final : lastLand.jumpTo ?? lastLand.final
     : 0;
 
-  const busy = !!visualSquare;
+  const busy = !!visualSquare || !!glideBoth;
 
   return (
     <svg

@@ -4,6 +4,8 @@
 //   GET  /api/ask-parents                -> {sent:bool, confirmed:bool}   (kids' page polls this)
 //   GET  /confirm?id=...                 -> landing page for the parents with Yes / No buttons
 //   POST /confirm {id, answer:'yes'|'no'}-> stores the decision
+//   POST /api/santa-call {force?}        -> dials the kids via Fish Audio, returns {ok,session_id,status}
+//   GET  /api/santa-call/:session_id     -> {ok, dial_status, status}
 //
 // Bindings: ASK (KV), EMAIL (send_email). Vars: PUBLIC_URL, PARENT_EMAIL, FROM_EMAIL.
 
@@ -71,9 +73,124 @@ export default {
       return json({ ok: true, confirmed: rec.confirmed }, 200, cors);
     }
 
+    // ---- Santa phone call (Fish Audio outbound agent) ---------------------------
+    if (url.pathname === '/api/santa-call' && req.method === 'POST') {
+      return placeSantaCall(req, env, cors);
+    }
+
+    const statusMatch = url.pathname.match(/^\/api\/santa-call\/([A-Za-z0-9_-]{1,128})$/);
+    if (statusMatch && req.method === 'GET') {
+      return santaCallStatus(statusMatch[1], env, cors);
+    }
+
     return new Response('Not found', { status: 404, headers: cors });
   },
 };
+
+// ---- Santa phone call ----------------------------------------------------------
+//
+//   POST /api/santa-call  {force?:bool}  -> {ok:true, session_id, status, reused?}
+//   GET  /api/santa-call/:session_id     -> {ok:true, dial_status, status}
+//
+// Secrets: FISH_API_KEY, FISH_AGENT_ID, FISH_PHONE_NUMBER_ID, SANTA_TO_NUMBER (optional).
+
+const FISH_BASE = 'https://api.fish.audio/v1/agent';
+const SANTA_DEFAULT_TO = '+447936488675';
+const SANTA_GUARD_KEY = 'santa-call:last';
+const SANTA_GUARD_MS = 90 * 1000;
+
+const SANTA_FIRST_MESSAGE =
+  "Ho ho ho! Merry Christmas Clemmie and Teddy! It's Father Christmas calling! Elfie told me you helped save Christmas — thank you so much!";
+
+const SANTA_SYSTEM_PROMPT = `You are Father Christmas, phoning two young children, Clemmie (pronounced CLEM-ee) and Teddy, on Christmas morning. They are around 5 to 8 years old.
+
+What you know:
+- They have just played Snakes and Ladders together and reached square 100 as a team to help save Christmas.
+- They found Elfie, your helpful elf, hiding in a busy crowd.
+- They watched a special video message from Mummy and Daddy.
+- Elfie has told you all about how brilliantly they helped.
+
+How you speak:
+- Warm, jolly, gentle and kind, with a hearty "ho ho ho" now and then.
+- Keep every reply short: one to three simple sentences that a young child can follow, then let them talk.
+- Ask them easy, happy questions (what they hope to find under the tree, their favourite reindeer, what they will eat for Christmas dinner) and listen to their answers.
+- Use British English: "Father Christmas", "presents", "Mummy and Daddy", "reindeer", "Rudolph", "the North Pole", "Christmas pudding", "mince pies".
+- Praise them for teamwork, kindness and being good. Thank them for helping save Christmas.
+- Everything you say must be age-appropriate, reassuring and magical. Never say anything scary, sad, or about anything grown-up.
+- Never promise specific presents; say you will do your very best and that the elves are working hard.
+- If they ask how you are calling, say it is the North Pole's special magic telephone.
+- Never break character, never mention being an AI, a computer, a voice agent or a phone system. You are always Father Christmas.
+- When it is time to go, say a cheerful goodbye: you need to feed the reindeer and get some rest after a busy night, and wish them a very Merry Christmas.`;
+
+async function placeSantaCall(req, env, cors) {
+  if (!env.FISH_API_KEY || !env.FISH_AGENT_ID || !env.FISH_PHONE_NUMBER_ID) {
+    return json({ ok: false, error: 'not_configured' }, 503, cors);
+  }
+
+  let force = false;
+  try { const b = await req.json(); force = b?.force === true; } catch {}
+
+  // Double-dial guard: a call placed in the last 90s is returned instead of dialing again.
+  if (!force && env.ASK) {
+    const last = await env.ASK.get(SANTA_GUARD_KEY, 'json').catch(() => null);
+    if (last?.session_id && Date.now() - last.at < SANTA_GUARD_MS) {
+      return json({ ok: true, session_id: last.session_id, status: last.status || 'queued', reused: true }, 200, cors);
+    }
+  }
+
+  let res, data;
+  try {
+    res = await fetch(`${FISH_BASE}/phone-calls`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${env.FISH_API_KEY}`,
+        'Content-Type': 'application/json',
+        'Idempotency-Key': crypto.randomUUID(),
+      },
+      body: JSON.stringify({
+        agent_id: env.FISH_AGENT_ID,
+        phone_number_id: env.FISH_PHONE_NUMBER_ID,
+        to_number: env.SANTA_TO_NUMBER || SANTA_DEFAULT_TO,
+        overrides: {
+          prompt: {
+            system_prompt: SANTA_SYSTEM_PROMPT,
+            first_message: SANTA_FIRST_MESSAGE,
+          },
+        },
+      }),
+    });
+    data = await res.json().catch(() => ({}));
+  } catch (e) {
+    return json({ ok: false, error: 'network', detail: String(e?.message || e) }, 502, cors);
+  }
+
+  if (!res.ok || !data?.session_id) {
+    return json({ ok: false, error: 'fish_error', upstream_status: res.status, detail: data?.message || data?.detail || null }, 502, cors);
+  }
+
+  const status = data.status || 'queued';
+  if (env.ASK) {
+    // KV TTL minimum is 60s; the 90s window itself is enforced via `at`.
+    await env.ASK.put(SANTA_GUARD_KEY, JSON.stringify({ session_id: data.session_id, status, at: Date.now() }), { expirationTtl: 120 }).catch(() => {});
+  }
+  return json({ ok: true, session_id: data.session_id, status }, res.status === 201 ? 201 : 200, cors);
+}
+
+async function santaCallStatus(sessionId, env, cors) {
+  if (!env.FISH_API_KEY) return json({ ok: false, error: 'not_configured' }, 503, cors);
+  let res, data;
+  try {
+    res = await fetch(`${FISH_BASE}/sessions/${encodeURIComponent(sessionId)}`, {
+      headers: { Authorization: `Bearer ${env.FISH_API_KEY}` },
+    });
+    data = await res.json().catch(() => ({}));
+  } catch (e) {
+    return json({ ok: false, error: 'network', detail: String(e?.message || e) }, 502, cors);
+  }
+  if (!res.ok) return json({ ok: false, error: 'fish_error', upstream_status: res.status }, 502, cors);
+  const s = data?.session || data || {};
+  return json({ ok: true, dial_status: s.dial_status ?? null, status: s.status ?? null }, 200, { ...cors, 'Cache-Control': 'no-store' });
+}
 
 function json(body, status = 200, extra = {}) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...extra } });

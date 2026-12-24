@@ -124,12 +124,15 @@ export interface GameState {
   /** Who reached 100 first (the partner then joins them on 100). */
   winner: number | null;
   turns: number;
+  /** True when the "Everyone wins!" button fast-forwarded the game (both glide to 100 together). */
+  skipped: boolean;
 }
 
 export type Action =
   | { type: 'ROLL' }
   | { type: 'LANDED' }
   | { type: 'JOIN_TOGETHER' }
+  | { type: 'SKIP_TO_WIN' }
   | { type: 'NEXT_TURN' }
   | { type: 'RESET' };
 
@@ -148,6 +151,7 @@ export function initialState(players: [Player, Player] = DEFAULT_PLAYERS): GameS
     lastLand: null,
     winner: null,
     turns: 0,
+    skipped: false,
   };
 }
 
@@ -179,6 +183,21 @@ export function reducer(state: GameState, action: Action): GameState {
       if (state.phase !== 'won-together') return state;
       const players = state.players.map((pl) => ({ ...pl, square: BOARD_SIZE })) as [Player, Player];
       return { ...state, players };
+    }
+    case 'SKIP_TO_WIN': {
+      // "Everyone wins!": from ANY phase, both players finish on 100 and win as a team.
+      if (state.skipped) return state;
+      const players = state.players.map((pl) => ({ ...pl, square: BOARD_SIZE })) as [Player, Player];
+      return {
+        ...state,
+        players,
+        phase: 'won-together',
+        dice: null,
+        move: null,
+        lastLand: { final: BOARD_SIZE, jump: null, jumpTo: null, won: true },
+        winner: state.current,
+        skipped: true,
+      };
     }
     case 'NEXT_TURN': {
       if (state.phase !== 'landed' && state.phase !== 'jumping') return state;

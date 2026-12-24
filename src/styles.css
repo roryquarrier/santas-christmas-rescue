@@ -733,6 +733,18 @@ button { cursor: pointer; }
 }
 .btn__label { min-width: 0; overflow-wrap: break-word; }
 
+/* "Everyone wins!" — sits directly under the Roll button and fast-forwards to the team win. */
+.btn--skip {
+  width: 100%;
+  min-height: 56px;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 14px;
+}
+.btn--skip__label { font-size: 19px; font-weight: 800; }
+.btn--skip__caption { font-size: 14px; font-weight: 700; opacity: 0.9; }
+.win-cta { margin-top: 12px; }
+
 /* Two dice, side by side, inside the roll button. */
 .dice-pair { flex: 0 0 auto; display: flex; align-items: center; gap: 7px; }
 

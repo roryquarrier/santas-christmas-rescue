@@ -1,24 +1,28 @@
 import { useEffect, useRef, useState } from 'react';
 import Illo, { img } from './Illo';
+import {
+  ELFIE_TARGET,
+  ELFIE_TAP_RADIUS,
+  SCENE_W,
+  SCENE_H,
+  tapToSceneFraction,
+  isElfieHit,
+} from '../game/wheresElf';
 
-// ANSWER KEY — set from verified image analysis of wheres-elf-scene.png (2026-12-25):
-// Elfie sits lower-middle, slightly right of centre, among the decoy elves.
-// ELFIE_TARGET: Elfie's centre as fractions of the scene's width (x) and height (y), 0..1 from top-left.
-// ELFIE_TAP_RADIUS: hit radius as a fraction of the scene WIDTH. Vertical distance is
-// aspect-corrected, so the hit zone (and the hint circles) are true circles on screen.
-export const ELFIE_TARGET = { x: 0.62, y: 0.56 };
-export const ELFIE_TAP_RADIUS = 0.06;
+// ANSWER KEY lives in src/game/wheresElf.ts (verified 2026-12-25: Elfie right of the snowman).
+export { ELFIE_TARGET, ELFIE_TAP_RADIUS };
 
 /** Scene is 1536×1024. */
-const SCENE_ASPECT = 3 / 2;
+const SCENE_ASPECT = SCENE_W / SCENE_H;
 const ZOOMS = [1, 2, 3] as const;
 const HINT_AFTER_MISSES = 5;
 /** Each hint: circle radius (fraction of width) and how far its centre sits off Elfie (fraction of that radius). */
 const HINTS = [
   { r: 0.3, off: 0.55 },
-  { r: 0.18, off: 0.45 },
-  { r: 0.1, off: 0.3 },
-  { r: ELFIE_TAP_RADIUS * 1.15, off: 0 },
+  { r: 0.2, off: 0.45 },
+  { r: 0.14, off: 0.3 },
+  // Last hint: centred on the answer key, exactly the hit zone (plus a little rim).
+  { r: ELFIE_TAP_RADIUS * 1.1, off: 0 },
 ];
 /** Fixed nudge direction so the hint circle doesn't sit dead-centre on him straight away. */
 const HINT_DIR = { x: -0.6, y: 0.8 };
@@ -48,6 +52,7 @@ export default function WheresElf({ onDone }: { onDone: () => void }) {
   const [toast, setToast] = useState(0);
   const viewport = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
+  const scene = useRef<HTMLImageElement>(null);
   const toastTimer = useRef<number>();
   const pendingCentre = useRef<{ x: number; y: number } | null>(null);
 
@@ -76,15 +81,14 @@ export default function WheresElf({ onDone }: { onDone: () => void }) {
   }, [zoomIdx]);
 
   const onTap = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (found || !canvas.current) return;
-    // The canvas rect already reflects zoom + scroll, so this is correct in every pan/zoom state.
-    const rect = canvas.current.getBoundingClientRect();
-    const fx = (e.clientX - rect.left) / rect.width;
-    const fy = (e.clientY - rect.top) / rect.height;
-    const dx = fx - ELFIE_TARGET.x;
-    const dy = (fy - ELFIE_TARGET.y) / SCENE_ASPECT; // height-fraction → width-fraction
-    if (Math.hypot(dx, dy) <= ELFIE_TAP_RADIUS) {
-      setFound({ x: fx, y: fy });
+    const el = scene.current ?? canvas.current;
+    if (found || !el) return;
+    // Measure the scene image itself, right now: its rect carries the current zoom, pan/scroll
+    // and any shake transform, so the fraction is right in every zoom/pan state.
+    const rect = el.getBoundingClientRect();
+    const f = tapToSceneFraction(e.clientX, e.clientY, rect);
+    if (isElfieHit(f, rect)) {
+      setFound(f);
       return;
     }
     setMisses((m) => m + 1);
@@ -146,6 +150,7 @@ export default function WheresElf({ onDone }: { onDone: () => void }) {
             aria-label="The Christmas crowd. Tap where you think Elfie is hiding."
           >
             <img
+              ref={scene}
               className="wf__img"
               src={img('wheres-elf-scene.png')}
               alt="A crowded snowy Christmas fair full of snowmen, gingerbread people, toy soldiers, reindeer, penguins, children and lots of elves"

@@ -38,11 +38,21 @@ export default function SnakesGame({ players, onWin }: Props) {
   const [banner, setBanner] = useState<string | null>(null);
   /** Partner's glide up to 100 during the cooperative finish. */
   const [glide, setGlide] = useState<{ player: 0 | 1; square: number } | null>(null);
+  /** "Everyone wins!" fast-forward: both tokens glide up to 100 side by side. */
+  const [glideBoth, setGlideBoth] = useState<[number, number] | null>(null);
   /** Both players are on 100: show the "win together" banner and confetti. */
   const [together, setTogether] = useState(false);
   const timers = useRef<number[]>([]);
   const onWinRef = useRef(onWin);
   onWinRef.current = onWin;
+  /** Move on to the next step exactly once (CTA tap or the celebration timer, whichever is first). */
+  const wonRef = useRef(false);
+  const finish = () => {
+    if (wonRef.current) return;
+    wonRef.current = true;
+    clearTimers();
+    onWinRef.current();
+  };
 
   const clearTimers = () => {
     timers.current.forEach((t) => window.clearTimeout(t));
@@ -105,7 +115,8 @@ export default function SnakesGame({ players, onWin }: Props) {
    * then the partner glides up to join them, then they win together and move on as a team.
    */
   useEffect(() => {
-    if (state.phase !== 'won-together') return;
+    // The "Everyone wins!" skip runs its own two-token glide (skipToWin).
+    if (state.phase !== 'won-together' || state.skipped) return;
     const land = state.lastLand;
     if (!land) return;
     const from = partner.square;
@@ -132,12 +143,52 @@ export default function SnakesGame({ players, onWin }: Props) {
             setGlide(null);
             setTogether(true);
             setBanner(`${teamName} win together!`);
-            timers.current.push(window.setTimeout(() => onWinRef.current(), CELEBRATE_MS));
+            timers.current.push(window.setTimeout(finish, CELEBRATE_MS));
           }, strides * GLIDE_STRIDE_MS + HOP_MS),
         );
       }, land.jump ? JUMP_MS : HOP_MS),
     );
   }, [state.phase, state.lastLand]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Where each token is drawn right now (mid-hop, mid-glide or resting). */
+  const shownSquare = (i: 0 | 1): number => {
+    if (glideBoth) return glideBoth[i];
+    if (glide && glide.player === i) return glide.square;
+    if (state.phase !== 'roll' && !together && state.current === i) return visualSquare;
+    return state.players[i].square;
+  };
+
+  /**
+   * "Everyone wins!" — works from any phase: cancel whatever is in flight, then both tokens
+   * glide up to 100 together (same stride glide as the partner's join) and the team wins.
+   */
+  const skipToWin = () => {
+    if (together || state.skipped) return;
+    const from: [number, number] = [shownSquare(0), shownSquare(1)];
+    clearTimers();
+    setShowJump(false);
+    setGlide(null);
+    setGlideBoth(from);
+    setVisualSquare(BOARD_SIZE);
+    send({ type: 'SKIP_TO_WIN' });
+    setBanner(`Everyone wins! ${teamName} race up to Santa!`);
+    const gap = Math.max(...from.map((sq) => BOARD_SIZE - sq));
+    const strides = Math.max(1, Math.min(GLIDE_STRIDES, gap));
+    for (let k = 1; k <= strides; k++) {
+      const at = (sq: number) => sq + Math.round(((BOARD_SIZE - sq) * k) / strides);
+      timers.current.push(
+        window.setTimeout(() => setGlideBoth([at(from[0]), at(from[1])]), k * GLIDE_STRIDE_MS),
+      );
+    }
+    timers.current.push(
+      window.setTimeout(() => {
+        setGlideBoth(null);
+        setTogether(true);
+        setBanner(`${teamName} win together!`);
+        timers.current.push(window.setTimeout(finish, CELEBRATE_MS));
+      }, strides * GLIDE_STRIDE_MS + HOP_MS),
+    );
+  };
 
   // Landed with no jump → short pause then next turn
   useEffect(() => {
@@ -178,7 +229,7 @@ export default function SnakesGame({ players, onWin }: Props) {
             <span className="player-chip__name">{p.name}</span>
             <span className="player-chip__sq" aria-label="square">
               {(() => {
-                const sq = vs && vs.player === i ? vs.square : p.square;
+                const sq = glideBoth ? glideBoth[i] : vs && vs.player === i ? vs.square : p.square;
                 return sq === 0 ? '•' : sq;
               })()}
             </span>
@@ -190,6 +241,7 @@ export default function SnakesGame({ players, onWin }: Props) {
         <Board
           players={state.players}
           visualSquare={vs}
+          glideBoth={glideBoth}
           lastLand={showJump ? state.lastLand : null}
           jump={jump}
           celebrate={together}
@@ -225,19 +277,36 @@ export default function SnakesGame({ players, onWin }: Props) {
           </span>
         </button>
 
+        {!together && (
+          <button
+            type="button"
+            className="btn btn--primary btn--skip"
+            onClick={skipToWin}
+            disabled={state.skipped}
+          >
+            <span className="btn--skip__label">Everyone wins!</span>
+            <span className="btn--skip__caption">press to skip ahead</span>
+          </button>
+        )}
+
         <p className="status-line" aria-live="polite">
           {banner ?? (state.phase === 'roll' ? `${current.name}, tap the dice!` : ' ')}
         </p>
       </div>
 
       {together && (
-        <div className="win-banner" role="status">
-          <img className="win-banner__art" src={img('star-badge.png')} alt="" onError={hideOnError} />
-          <div>
-            <strong>{teamName} win together!</strong>
-            <p>But wait. Santa looks worried…</p>
+        <>
+          <div className="win-banner" role="status">
+            <img className="win-banner__art" src={img('star-badge.png')} alt="" onError={hideOnError} />
+            <div>
+              <strong>{teamName} win together!</strong>
+              <p>But wait. Santa looks worried…</p>
+            </div>
           </div>
-        </div>
+          <button type="button" className="btn btn--primary btn--big win-cta" onClick={finish}>
+            See what's wrong →
+          </button>
+        </>
       )}
     </section>
   );

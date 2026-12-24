@@ -68,3 +68,71 @@ export function saveAskPhase(phase: AskPhase) {
     /* private mode — ignore */
   }
 }
+
+/* ------------------------------------------------------------------------- */
+/* Santa phone call — the Worker dials the house via Fish Audio's agent API.  */
+/* ------------------------------------------------------------------------- */
+
+export const SANTA_CALL_URL = 'https://santa-rescue-api.roryquarrier.workers.dev/api/santa-call';
+
+/** Poll every 3s; give the phone 60s to be answered. */
+export const CALL_POLL_INTERVAL_MS = 3000;
+export const CALL_RING_TIMEOUT_MS = 60_000;
+
+export type DialStatus = 'answered' | 'busy' | 'no_answer' | 'failed' | null;
+
+export interface SantaCallStart {
+  session_id: string;
+  status: string;
+  reused?: boolean;
+}
+
+export interface SantaCallStatus {
+  dial_status: DialStatus | string;
+  status: string | null;
+}
+
+export class SantaCallError extends Error {
+  code: string;
+  httpStatus: number;
+  constructor(code: string, httpStatus = 0) {
+    super(`santa-call failed: ${code}`);
+    this.code = code;
+    this.httpStatus = httpStatus;
+  }
+}
+
+/** Places the call. `force` bypasses the Worker's 90s double-dial guard (use on retry). */
+export async function triggerSantaCall(opts: { force?: boolean; signal?: AbortSignal } = {}): Promise<SantaCallStart> {
+  let res: Response;
+  try {
+    res = await fetch(SANTA_CALL_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ force: opts.force === true }),
+      signal: opts.signal,
+    });
+  } catch (e) {
+    if ((e as Error)?.name === 'AbortError') throw e;
+    throw new SantaCallError('network');
+  }
+  const data = (await res.json().catch(() => ({}))) as Partial<SantaCallStart> & { ok?: boolean; error?: string };
+  if (!res.ok || !data.ok || !data.session_id) throw new SantaCallError(data.error || 'unknown', res.status);
+  return { session_id: data.session_id, status: data.status || 'queued', reused: data.reused };
+}
+
+/** Returns null on a transient network/parse error so the poller just tries again. */
+export async function getSantaCallStatus(sessionId: string, signal?: AbortSignal): Promise<SantaCallStatus | null> {
+  try {
+    const res = await fetch(`${SANTA_CALL_URL}/${encodeURIComponent(sessionId)}`, {
+      headers: { Accept: 'application/json' },
+      cache: 'no-store',
+      signal,
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as Partial<SantaCallStatus>;
+    return { dial_status: data.dial_status ?? null, status: data.status ?? null };
+  } catch {
+    return null;
+  }
+}

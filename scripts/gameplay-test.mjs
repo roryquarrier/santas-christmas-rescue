@@ -118,6 +118,56 @@ try {
   await evalJs(`document.querySelectorAll('.trail__dot')[1].click()`); await sleep(400);
   log('Back to game via trail:', await evalJs(`!!document.querySelector('.btn--roll') ? 'OK' : 'FAIL — game not reachable'`));
 
+  // 6. "Everyone wins!" skip from a FRESH load: both chips glide to 100, team banner, CTA → elf-video.
+  await evalJs(`localStorage.clear()`);
+  await send('Page.reload'); await sleep(1500);
+  await evalJs(`document.querySelector('.btn--primary').click()`); await sleep(800);
+  const skipInfo = await evalJs(`(() => {
+    const roll = document.querySelector('.controls .btn--roll');
+    const skip = document.querySelector('.controls .btn--skip');
+    if (!roll || !skip) return null;
+    return {
+      label: skip.textContent,
+      below: skip.getBoundingClientRect().top >= roll.getBoundingClientRect().bottom,
+      sameColumn: roll.parentElement === skip.parentElement,
+      overflowX: document.documentElement.scrollWidth > window.innerWidth,
+    };
+  })()`);
+  if (!skipInfo) fails.push('skip: "Everyone wins!" button not found in .controls');
+  else {
+    if (!/Everyone wins!/.test(skipInfo.label)) fails.push(`skip: label should say "Everyone wins!", got "${skipInfo.label}"`);
+    if (!skipInfo.below || !skipInfo.sameColumn) fails.push('skip: button should sit directly below the Roll button in .controls');
+    if (skipInfo.overflowX) fails.push('skip: horizontal scroll at 390px');
+  }
+  await evalJs(`document.querySelector('.btn--skip').click()`);
+  let ctaSeen = false;
+  for (let w = 0; w < 40; w++) { await sleep(150); if (await evalJs(`!!document.querySelector('.win-cta')`)) { ctaSeen = true; break; } }
+  const skipChips = await evalJs(`[...document.querySelectorAll('.player-chip__sq')].map(e => e.textContent).join(',')`);
+  const skipBanner = await evalJs(`document.querySelector('.win-banner strong')?.textContent ?? ''`);
+  log('SKIP: chips', skipChips, '| banner:', skipBanner, '| CTA:', ctaSeen);
+  if (skipChips !== '100,100') fails.push(`skip: expected both chips on 100, got ${skipChips}`);
+  if (!/win together/i.test(skipBanner)) fails.push(`skip: banner should contain "win together", got "${skipBanner}"`);
+  if (!ctaSeen) fails.push('skip: continue CTA never appeared');
+  else {
+    await evalJs(`document.querySelector('.win-cta').click()`); await sleep(500);
+    const st = await evalJs(`JSON.parse(localStorage.getItem('santas-rescue.v1')||'{}').step`);
+    log('SKIP: step after CTA →', st);
+    if (st !== 'elf-video') fails.push(`skip: CTA should advance to elf-video, got ${st}`);
+  }
+
+  // 7. Skip MID-ANIMATION (token still hopping): pending timers are cleared, both still end on 100.
+  await evalJs(`localStorage.clear()`);
+  await send('Page.reload'); await sleep(1500);
+  await evalJs(`document.querySelector('.btn--primary').click()`); await sleep(800);
+  await evalJs(`document.querySelector('.btn--roll').click()`); await sleep(250);
+  await evalJs(`document.querySelector('.btn--skip').click()`);
+  let midCta = false;
+  for (let w = 0; w < 40; w++) { await sleep(150); if (await evalJs(`!!document.querySelector('.win-cta')`)) { midCta = true; break; } }
+  await sleep(600); // any stray hop/turn timer would have fired by now
+  const midChips = await evalJs(`[...document.querySelectorAll('.player-chip__sq')].map(e => e.textContent).join(',')`);
+  log('SKIP mid-hop: chips', midChips, '| CTA:', midCta);
+  if (!midCta || midChips !== '100,100') fails.push(`skip mid-hop: expected CTA + 100,100, got CTA=${midCta} chips=${midChips}`);
+
   log('RUNTIME ERRORS:', errors.length ? errors : 'none');
   log('INVARIANT FAILS:', fails.length ? fails : 'none');
   log(stuck === 0 && errors.length === 0 && fails.length === 0 ? 'VERDICT: PASS' : `VERDICT: FAIL (stuck=${stuck}, errors=${errors.length}, fails=${fails.length})`);
