@@ -23,7 +23,7 @@ export interface Progress {
   kids: string[];
 }
 
-const DEFAULT: Progress = { step: 'intro', done: [], furthest: 0, kids: ['Clemmy', 'Teddy'] };
+const DEFAULT: Progress = { step: 'intro', done: [], furthest: 0, kids: ['Clemmie', 'Teddy'] };
 
 export function loadProgress(): Progress {
   try {

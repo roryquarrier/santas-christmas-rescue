@@ -132,7 +132,7 @@ export type Action =
   | { type: 'RESET' };
 
 export const DEFAULT_PLAYERS: [Player, Player] = [
-  { name: 'Clemmy', emoji: '🧝‍♀️', colour: '#e63946', square: 0 },
+  { name: 'Clemmie', emoji: '🧝‍♀️', colour: '#e63946', square: 0 },
   { name: 'Teddy', emoji: '🐻', colour: '#1d6fb8', square: 0 },
 ];
 

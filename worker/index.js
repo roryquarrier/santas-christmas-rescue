@@ -19,7 +19,7 @@ export default {
 
     // ---- kids' site: send the email ---------------------------------------------
     if (url.pathname === '/api/ask-parents' && req.method === 'POST') {
-      let kids = ['Clemmy', 'Teddy'];
+      let kids = ['Clemmie', 'Teddy'];
       try { const b = await req.json(); if (Array.isArray(b.kids) && b.kids.length) kids = b.kids.map(String).slice(0, 4); } catch {}
       const id = crypto.randomUUID().replace(/-/g, '').slice(0, 10);
       const confirmUrl = `${env.PUBLIC_URL}/confirm?id=${id}`;
@@ -54,7 +54,7 @@ export default {
     if (url.pathname === '/confirm' && req.method === 'GET') {
       const id = (url.searchParams.get('id') || '').replace(/[^a-f0-9]/g, '').slice(0, 10);
       const rec = await env.ASK.get(`req:${id}`, 'json');
-      const kids = rec?.kids || ['Clemmy', 'Teddy'];
+      const kids = rec?.kids || ['Clemmie', 'Teddy'];
       return new Response(confirmPage(id, kids, !!rec), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
     }
 

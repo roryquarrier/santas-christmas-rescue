@@ -5,3 +5,4 @@ tsconfig.tsbuildinfo
 *.local
 .vite
 scripts/_tracker_raw/
+assets-raw/

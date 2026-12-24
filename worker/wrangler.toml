@@ -15,6 +15,6 @@ name = "EMAIL"
 remote = true
 
 [vars]
-PUBLIC_URL = "https://santa-rescue-api.REPLACE_SUBDOMAIN.workers.dev"
-PARENT_EMAIL = "rory+himalaya@gmail.com"
+PUBLIC_URL = "https://santa-rescue-api.roryquarrier.workers.dev"
+PARENT_EMAIL = "roryquarrier@gmail.com"
 FROM_EMAIL = "santa@restorepdfbooks.com"

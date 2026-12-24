@@ -53,31 +53,31 @@ try {
     return { who, before, after };
   };
 
-  // Plan: get Clemmy to 97, then roll 6 (3+3) → 103 ≥ 100 → lands on 100 and wins (no bounce-back).
+  // Plan: get Clemmie to 97, then roll 6 (3+3) → 103 ≥ 100 → lands on 100 and wins (no bounce-back).
   // Totals are now 2..12, so the path is shorter; each total is written as two faces.
   // Start →(6+6)12 →(5+5)22 →(3+3)28 → candy cane 28→84 →(3+3)90 →(3+4)97.
   // Squares touched (12, 22, 28→84, 90, 97) dodge every other snake/ladder mouth.
   const clemmyPath = [[6, 6], [5, 5], [3, 3], [3, 3], [3, 4]]; // ends at 97
   // Teddy: 5 (2+3) every turn → 5, 10, 15, 20, 25 — all clean squares, so he just trails.
   for (let i = 0; i < clemmyPath.length; i++) {
-    await playTurn(clemmyPath[i]);  // Clemmy
-    await playTurn([2, 3]); // Teddy, so it's Clemmy's turn again
+    await playTurn(clemmyPath[i]);  // Clemmie
+    await playTurn([2, 3]); // Teddy, so it's Clemmie's turn again
   }
-  log('Clemmy should be at 97 now:', await chipSq(), '| current:', await curName());
+  log('Clemmie should be at 97 now:', await chipSq(), '| current:', await curName());
 
-  // Overshoot test: Clemmy at 97 rolls 6 → 103 ≥ 100 → lands on 100 and wins immediately (no bounce-back).
+  // Overshoot test: Clemmie at 97 rolls 6 → 103 ≥ 100 → lands on 100 and wins immediately (no bounce-back).
   const [beforeW] = (await chipSq()).split(',').map(Number);
   const whoW = await curName();
-  if (beforeW !== 97) fails.push(`overshoot precondition: Clemmy not at 97 (at ${beforeW})`);
-  if (whoW !== 'Clemmy') fails.push(`overshoot precondition: expected Clemmy's turn, got ${whoW}`);
-  log('Win attempt: Clemmy at', beforeW, 'rolls 3+3=6 (97 + 6 = 103 ≥ 100)');
+  if (beforeW !== 97) fails.push(`overshoot precondition: Clemmie not at 97 (at ${beforeW})`);
+  if (whoW !== 'Clemmie') fails.push(`overshoot precondition: expected Clemmie's turn, got ${whoW}`);
+  log('Win attempt: Clemmie at', beforeW, 'rolls 3+3=6 (97 + 6 = 103 ≥ 100)');
   await playTurn([3, 3]);
   const [cAfter] = (await chipSq()).split(',').map(Number);
   const bannerShown = await evalJs(`!!document.querySelector('.win-banner')`);
   const winText = await evalJs(`document.querySelector('.win-banner strong')?.textContent ?? ''`);
-  if (cAfter !== 100) fails.push(`overshoot: expected Clemmy on 100, got ${cAfter} (bounced?)`);
+  if (cAfter !== 100) fails.push(`overshoot: expected Clemmie on 100, got ${cAfter} (bounced?)`);
   if (!bannerShown) fails.push('overshoot: win banner not shown after rolling past 100');
-  if (!/Clemmy/.test(winText)) fails.push(`overshoot: win banner should name Clemmy, got "${winText}"`);
+  if (!/Clemmie/.test(winText)) fails.push(`overshoot: win banner should name Clemmie, got "${winText}"`);
   log((cAfter === 100 && bannerShown ? 'OVERSHOOT WIN OK' : 'OVERSHOOT WIN FAIL'), `— ${beforeW} + 6 = 103 → ${cAfter} | banner: "${winText}"`);
 
   // watch for .gate (elf video) appearing, and poll the step in localStorage
